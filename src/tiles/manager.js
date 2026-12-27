@@ -9,6 +9,8 @@ export const ORTHO_PX = 512;
 const MAX_LEVEL = 9;
 /** Bâtiments en volume sur les carrés de ce niveau et plus fins (512 m et 256 m de côté) : près du planeur. */
 export const OBJECT_LEVEL = 8;
+/** Pause avant de redemander un carré dont le chargement a échoué. */
+export const FAIL_PAUSE_MS = 30000;
 
 const parse = (key) => { const [level, ix, iy] = key.split('/').map(Number); return { level, ix, iy, key }; };
 const parentKey = (t) => `${t.level - 1}/${t.ix >> 1}/${t.iy >> 1}`;
@@ -38,6 +40,9 @@ export class TileManager {
     this.queue = queue;
     this.ready = new LruCache(maxTiles, (k, t) => { t.ortho?.close?.(); onEvict(t); });
     this.lastError = null;
+    // Carrés dont le chargement a échoué (après les nouvelles tentatives de la file) → heure de l'échec.
+    // Ils comptent comme faits pour la barre de chargement et ne sont redemandés qu'après FAIL_PAUSE_MS.
+    this.failed = new Map();
     this.noData = new Set(); // carrés sans aucune donnée : jamais redemandés
   }
 
@@ -79,7 +84,7 @@ export class TileManager {
     this.queue.reprioritize((qk) => (wantedSet.has(qk.slice(5)) ? priority(qk.slice(5)) : null));
     for (const k of wanted) this.ready.get(k); // les carrés voulus restent les plus récents du cache
     const missing = wanted
-      .filter((k) => !this.ready.has(k) && !this.noData.has(k) && !this.queue.entries.has(`tile:${k}`))
+      .filter((k) => !this.ready.has(k) && !this.noData.has(k) && !this.queue.entries.has(`tile:${k}`) && !this.#resting(k))
       .map((k) => [k, priority(k)]);
     missing.sort((a, b) => a[1] - b[1]); // la file démarre dès l'ajout : on ajoute dans l'ordre
     for (const [key, p] of missing) this.#load(parse(key), p);
@@ -108,7 +113,7 @@ export class TileManager {
     for (const k of wanted) {
       if (isBehind(parse(k), view)) continue;
       count++;
-      if (this.ready.has(k) || this.noData.has(k)) done++;
+      if (this.ready.has(k) || this.noData.has(k) || this.failed.has(k)) done++;
     }
     const progress = count ? done / count : 1;
     return { visible, loading, progress };
@@ -138,13 +143,20 @@ export class TileManager {
         let max = -Infinity;
         for (const h of data.heights) { if (h < min) min = h; if (h > max) max = h; }
         data.range = { min, max };
+        this.failed.delete(data.key);
         this.ready.set(data.key, data);
       },
       (e) => {
         if (e?.name === 'NoDataError') this.noData.add(tile.key);
-        else if (e?.name !== 'AbortError') this.lastError = e;
+        else if (e?.name !== 'AbortError') { this.lastError = e; this.failed.set(tile.key, Date.now()); }
       },
     );
+  }
+
+  /** Vrai si le carré a échoué il y a moins de FAIL_PAUSE_MS (on ne le redemande pas encore). */
+  #resting(key) {
+    const t = this.failed.get(key);
+    return t !== undefined && Date.now() - t < FAIL_PAUSE_MS;
   }
 
   /** Carré prêt le plus fin sous le point (x, z), ou null. */

@@ -87,25 +87,54 @@ export function cachingFetch(fetchFn, { caches = globalThis.caches, maxOrtho = 3
   };
 }
 
+// Réponse 429 (trop de requêtes) : pause de toutes les requêtes, 1 s puis 2, 4, 8 s au plus ; la
+// requête refusée repart ensuite, au plus MAX_429 fois avant d'être rendue telle quelle (échec).
+const PAUSE_MIN_MS = 1000;
+const PAUSE_MAX_MS = 8000;
+const MAX_429 = 5;
+
 /**
  * Enveloppe fetch : au plus `max` requêtes réseau en même temps (politesse envers l'IGN).
- * Une requête annulée pendant qu'elle attend sa place n'est jamais envoyée.
+ * Une requête annulée pendant qu'elle attend sa place n'est jamais envoyée. Un refus 429 met tout en
+ * pause un moment, puis la requête refusée est renvoyée.
  */
 export function limitFetch(fetchFn, max = MAX_REQUESTS) {
   let active = 0;
+  let pausedUntil = 0; // IGN débordé (429) : plus rien ne part avant cette heure
+  let pause = 0; // durée de la dernière pause, doublée à chaque refus de suite
+  let timer = null;
   const waiting = [];
   const next = () => {
+    const wait = pausedUntil - Date.now();
+    if (wait > 0) {
+      timer ??= setTimeout(() => { timer = null; next(); }, wait);
+      return;
+    }
     while (active < max && waiting.length) {
       const w = waiting.shift();
       if (w.signal?.aborted) { w.reject(new DOMException('requête annulée', 'AbortError')); continue; }
       active++;
-      Promise.resolve().then(() => fetchFn(w.url, w.opts)).then(w.resolve, w.reject).finally(() => { active--; next(); });
+      Promise.resolve().then(() => fetchFn(w.url, w.opts)).then(
+        (res) => {
+          if (res?.status === 429 && w.tries < MAX_429) {
+            // Refusé pour excès de requêtes : pause générale, puis on la renvoie en tête de file.
+            w.tries++;
+            pause = Math.min(PAUSE_MAX_MS, pause ? pause * 2 : PAUSE_MIN_MS);
+            pausedUntil = Math.max(pausedUntil, Date.now() + pause);
+            waiting.unshift(w);
+            return;
+          }
+          if (res?.status !== 429) pause = 0;
+          w.resolve(res);
+        },
+        w.reject,
+      ).finally(() => { active--; next(); });
     }
   };
   return (url, opts) => new Promise((resolve, reject) => {
     const signal = opts?.signal;
     if (signal?.aborted) { reject(new DOMException('requête annulée', 'AbortError')); return; }
-    const w = { url, opts, signal, resolve, reject };
+    const w = { url, opts, signal, resolve, reject, tries: 0 };
     waiting.push(w);
     signal?.addEventListener('abort', () => {
       const i = waiting.indexOf(w);

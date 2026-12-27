@@ -112,6 +112,25 @@ describe('TileManager', () => {
     expect(m.update(cam).progress).toBe(1);
   });
 
+  test('progress : un carré qui échoue toujours ne bloque pas à 97 %, et n’est pas redemandé en boucle', async () => {
+    const src = fakeSource({ height: 1000 });
+    let bad = null;
+    const elev = src.getElevation.bind(src);
+    src.getElevation = (bbox, n, signal) => {
+      if (bbox[2] - bbox[0] < 600) { // premier carré fin demandé : refusé à chaque fois
+        bad ??= bbox.join();
+        if (bbox.join() === bad) { src.started.push(bbox); return Promise.reject(Object.assign(new Error('500'), { noRetry: true })); }
+      }
+      return elev(bbox, n, signal);
+    };
+    const m = new TileManager({ source: src, queue: new RequestQueue({ concurrency: 64 }) });
+    const cam = { x: 0, y: 1300, z: 0, ground: 1000, heading: 0 };
+    for (let i = 0; i < 20; i++) { m.update(cam); await flush(); }
+    expect(bad).not.toBeNull();
+    expect(m.update(cam).progress).toBe(1);
+    expect(src.started.filter((b) => b.join() === bad).length).toBe(1);
+  });
+
   test('progress : les carrés derrière le planeur ne retiennent pas le départ', async () => {
     const behind = new Set();
     const parse = (k) => { const [level, ix, iy] = k.split('/').map(Number); return { level, ix, iy, key: k }; };
