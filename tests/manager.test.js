@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { TileManager, tilePriority } from '../src/tiles/manager.js';
 import { RequestQueue } from '../src/tiles/queue.js';
-import { selectTiles } from '../src/tiles/quadtree.js';
+import { selectTiles, isBehind, tileBboxL93 } from '../src/tiles/quadtree.js';
 
 const N = 257;
 const flush = async () => { for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r)); };
@@ -110,6 +110,25 @@ describe('TileManager', () => {
     expect(first.progress).toBe(0);
     for (let i = 0; i < 20; i++) { await flush(); m.update(cam); }
     expect(m.update(cam).progress).toBe(1);
+  });
+
+  test('progress : les carrés derrière le planeur ne retiennent pas le départ', async () => {
+    const behind = new Set();
+    const parse = (k) => { const [level, ix, iy] = k.split('/').map(Number); return { level, ix, iy, key: k }; };
+    const m = new TileManager({
+      source: fakeSource({ height: 1000, ready: (b) => !behind.has(b.join()) }),
+      queue: new RequestQueue({ concurrency: 64 }),
+    });
+    const cam = { x: 0, y: 1300, z: 0, ground: 1000, heading: 0 };
+    const markBehind = () => {
+      for (const k of m.wantedKeys(cam)) { const t = parse(k); if (isBehind(t, cam)) behind.add(tileBboxL93(t).join()); }
+    };
+    for (let i = 0; i < 20; i++) { markBehind(); m.update(cam); await flush(); }
+    markBehind();
+    const r = m.update(cam);
+    expect(behind.size).toBeGreaterThan(0);
+    expect(r.progress).toBe(1);
+    expect(r.loading).toBeGreaterThan(0); // les carrés de derrière sont toujours demandés
   });
 
   test('hasGroundAt : faux tant que le carré sous le point n’est pas prêt', async () => {

@@ -1,6 +1,6 @@
 // Cœur du vol, commun aux sites : entrées → pilote automatique → planeur → carrés → rendu.
 import * as THREE from 'three';
-import { RequestQueue } from '../tiles/queue.js';
+import { RequestQueue, LOAD_CONCURRENCY } from '../tiles/queue.js';
 import { TileManager, createSource } from '../tiles/manager.js';
 import { SceneRenderer } from '../render/scene.js';
 import { sunPosition } from '../sun/sun.js';
@@ -51,8 +51,8 @@ export async function startFlight(site) {
   window.addEventListener('resize', resize);
   resize();
 
-  // 3 carrés à la fois = 6 requêtes (relief + orthophoto) ; la limite stricte de 6 est dans la source.
-  const queue = new RequestQueue({ concurrency: 3 });
+  // 5 carrés à la fois = 10 requêtes (relief + orthophoto) ; la limite stricte est dans la source.
+  const queue = new RequestQueue({ concurrency: LOAD_CONCURRENCY });
   const source = createSource({ orthoMode: params.get('ortho') === 'wmts' ? 'wmts' : 'wms' });
   const tiles = new TileManager({ source, queue });
   const debug = params.has('debug') ? createDebugPanel({ source, tiles, queue }) : null;

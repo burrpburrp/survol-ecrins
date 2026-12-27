@@ -66,6 +66,8 @@ test('France : carte de départ, clic, Décoller', async ({ page, context }) => 
   const go = page.getByRole('button', { name: 'Décoller' });
   await expect(go).toBeVisible();
   await page.getByRole('button', { name: '1 500 m' }).click();
+  // Le paysage du départ se prépare pendant le choix ; le vol le retrouve ensuite dans le cache.
+  await expect(page.locator('#ch-prep')).toHaveText('Paysage prêt pour le décollage', { timeout: 90_000 });
   await go.click();
   await expect(page).toHaveURL(/lat=4\d\.\d+&lon=-?\d+\.\d+&cap=0&h=1500/);
   await expect(page.locator('#start')).toBeHidden({ timeout: 60_000 });

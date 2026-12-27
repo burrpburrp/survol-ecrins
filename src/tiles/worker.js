@@ -1,9 +1,9 @@
 // Web Worker : téléchargement et décodage du relief (BIL) et des orthophotos hors du fil principal.
 import { IgnSource } from './sources/ign.js';
-import { cachingFetch, limitFetch } from './cache.js';
+import { cachingFetch, limitFetch, MAX_REQUESTS } from './cache.js';
 
 // Une seule limite pour toutes les requêtes IGN de la page (relief, orthophoto, tuiles WMTS).
-const net = cachingFetch(limitFetch(fetch.bind(self), 6));
+const net = cachingFetch(limitFetch(fetch.bind(self), MAX_REQUESTS));
 
 let source = new IgnSource({ fetch: net });
 const controllers = new Map();

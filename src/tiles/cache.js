@@ -32,6 +32,9 @@ export class LruCache {
   values() { return this.map.values(); }
 }
 
+/** Requêtes IGN simultanées au plus, pour toute la page (5 carrés × relief et photo). */
+export const MAX_REQUESTS = 10;
+
 export const CACHE_NAME = 'ign-v1';
 export const CACHE_ORTHO = 'ign-ortho-v1';
 const isElevationUrl = (url) => /FORMAT=image%2Fx-bil/i.test(url);
@@ -86,7 +89,7 @@ export function cachingFetch(fetchFn, { caches = globalThis.caches, maxOrtho = 3
  * Enveloppe fetch : au plus `max` requêtes réseau en même temps (politesse envers l'IGN).
  * Une requête annulée pendant qu'elle attend sa place n'est jamais envoyée.
  */
-export function limitFetch(fetchFn, max = 6) {
+export function limitFetch(fetchFn, max = MAX_REQUESTS) {
   let active = 0;
   const waiting = [];
   const next = () => {
