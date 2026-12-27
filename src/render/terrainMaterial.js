@@ -29,15 +29,38 @@ varying vec3 vN;
 attribute vec3 color;
 varying vec3 vCol;
 #endif
+#ifdef TREES
+uniform sampler2D uOrtho;
+attribute vec2 aUv;
+varying vec3 vCol;
+#endif
 void main() {
-  #ifdef WALLS
+  #if defined(WALLS)
   vCol = color;
   vUv = vec2(0.0);
+  #elif defined(TREES)
+  vUv = vec2(0.0);
+  #ifdef TRUNK
+  vCol = vec3(0.075, 0.05, 0.03);
+  #else
+  // Couleur de la photo sous la cime (moyenne de quelques pixels) ; hors des verts (ombre, toit,
+  // route) ou trop claire ou trop sombre : vert moyen.
+  vec3 c = textureLod(uOrtho, aUv, 2.0).rgb;
+  float mx = max(c.r, max(c.g, c.b));
+  if (mx > 0.2 || mx < 0.004 || c.g < c.r * 0.9 || c.g < c.b) c = vec3(0.07, 0.13, 0.04);
+  vCol = c * 1.2;
+  #endif
   #else
   vUv = uv;
   #endif
+  #ifdef TREES
+  mat4 mi = modelMatrix * instanceMatrix;
+  vN = normalize(mat3(mi) * normal);
+  vec4 w = mi * vec4(position, 1.0);
+  #else
   vN = normal;
   vec4 w = modelMatrix * vec4(position, 1.0);
+  #endif
   vW = w.xyz;
   gl_Position = projectionMatrix * viewMatrix * w;
   #include <logdepthbuf_vertex>
@@ -53,14 +76,16 @@ uniform float uFogDen;
 varying vec2 vUv;
 varying vec3 vW;
 varying vec3 vN;
-#ifdef WALLS
+#if defined(WALLS) || defined(TREES)
 varying vec3 vCol;
 #endif
 void main() {
   #include <logdepthbuf_fragment>
   vec3 n = normalize(vN);
-  #ifdef WALLS
+  #if defined(WALLS)
   vec3 t = pow(vCol, vec3(2.2)); // couleurs données en sRGB
+  #elif defined(TREES)
+  vec3 t = vCol;
   #else
   vec3 t = texture2D(uOrtho, vUv).rgb;
   #endif
@@ -108,6 +133,21 @@ export function wallMaterial() {
     uniforms: { ...sharedUniforms, uOrtho: { value: placeholder() } },
   });
   return walls;
+}
+
+/** Couronnes des arbres d'un carré : couleur prise dans la photo du carré (mêmes uniformes que le terrain). */
+export function treeMaterial(terrain) {
+  return new THREE.ShaderMaterial({ vertexShader, fragmentShader, defines: { TREES: '' }, uniforms: terrain.uniforms });
+}
+
+let trunks = null;
+/** Troncs des arbres (couleur fixe), partagé. */
+export function trunkMaterial() {
+  trunks ??= new THREE.ShaderMaterial({
+    vertexShader, fragmentShader, defines: { TREES: '', TRUNK: '' },
+    uniforms: { ...sharedUniforms, uOrtho: { value: placeholder() } },
+  });
+  return trunks;
 }
 
 /** Texture WebGL à partir de l'ImageBitmap de l'orthophoto (ligne 0 au nord). */

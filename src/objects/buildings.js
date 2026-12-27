@@ -8,6 +8,17 @@ import { isMissing } from '../tiles/bil.js';
 const WALLS = [[0.85, 0.81, 0.75], [0.8, 0.76, 0.69], [0.76, 0.73, 0.68], [0.83, 0.78, 0.7]];
 const WALL_SINK = 0.3; // m : le pied des murs descend un peu sous le sol nu (pas de jour)
 const INSIDE = 1; // m : le haut d'un mur prend le toit à 1 m à l'intérieur de l'emprise
+const VEG_MIN = 1.5; // m au-dessus du sol nu, hors bâtiments : végétation
+const TREE_MIN = 3; // m : hauteur minimale d'une cime retenue
+/** Part de végétation au-delà de laquelle le carré est une forêt dense, laissée en relief de surface. */
+export const DENSE_FOREST = 0.6;
+/** Rayon de couronne (m) d'un arbre de hauteur h, comme dans l'essai de Richebourg. */
+export const crownRadius = (h) => Math.max(1.5, Math.min(6, h * 0.36));
+/** Hauteur de couronne (m). */
+export const crownHeight = (h) => Math.max(1.8, h * 0.5);
+/** Arbres au plus par carré (les plus hauts d'abord). */
+export const MAX_TREES = 2500;
+const TREE_FIELDS = 4; // x, sol, z, hauteur
 
 /**
  * Emprises GeoJSON (Lambert-93) → anneaux en coordonnées de grille (i vers l'est, j vers le sud,
@@ -77,6 +88,7 @@ export function buildBuildings({ mns, mnt, rings, n, size }) {
   const ground = Float32Array.from(mnt, (v, k) => (isMissing(v) ? mns[k] : v));
   const mask = buildingMask(rings, n);
   const display = Float32Array.from(mns, (v, k) => (mask[k] ? ground[k] : v));
+  const trees = buildTrees({ mns, ground, mask, display, n, step });
 
   // --- Toits : le relief de surface sur les cellules qui touchent une emprise ---
   // Un coin hors de l'emprise est ramené sur son contour, à l'altitude du toit prise 1 m à l'intérieur :
@@ -167,7 +179,67 @@ export function buildBuildings({ mns, mnt, rings, n, size }) {
     roofs: { position: new Float32Array(rp), normal: new Float32Array(rn), uv: new Float32Array(ru) },
     walls: { position: new Float32Array(wp), normal: new Float32Array(wn), color: new Float32Array(wc) },
     count,
+    trees,
   };
+}
+
+/**
+ * Arbres : une cime à chaque maximum local de la hauteur de végétation (surface − sol nu, hors
+ * bâtiments), lissée sur un échantillon. Sous la végétation, l'affichage passe au sol nu (display,
+ * modifié en place). Forêt dense (plus de DENSE_FOREST de végétation) : rien, le relief de surface reste.
+ * Rend un Float32Array de TREE_FIELDS valeurs par arbre : x, altitude du sol, z (repère du carré), hauteur.
+ */
+export function buildTrees({ mns, ground, mask, display, n, step }) {
+  const veg = new Float32Array(n * n);
+  let vegCount = 0;
+  for (let k = 0; k < veg.length; k++) {
+    const d = mns[k] - ground[k];
+    if (!mask[k] && d > VEG_MIN) { veg[k] = d; vegCount++; }
+  }
+  if (vegCount > DENSE_FOREST * n * n) return new Float32Array(0);
+  // Lissage 3 × 3, puis maxima locaux dans une fenêtre d'environ 5 m.
+  const soft = new Float32Array(n * n);
+  for (let j = 1; j < n - 1; j++) {
+    for (let i = 1; i < n - 1; i++) {
+      let sum = 0;
+      for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) sum += veg[(j + dj) * n + i + di];
+      soft[j * n + i] = sum / 9;
+    }
+  }
+  const W = Math.max(1, Math.round(2.5 / step));
+  const tops = [];
+  for (let j = W; j < n - W; j++) {
+    for (let i = W; i < n - W; i++) {
+      const v = soft[j * n + i];
+      if (v < TREE_MIN) continue;
+      let best = true;
+      for (let dj = -W; dj <= W && best; dj++) {
+        for (let di = -W; di <= W; di++) {
+          if ((di || dj) && soft[(j + dj) * n + i + di] > v) { best = false; break; }
+        }
+      }
+      if (best) tops.push([i, j, veg[j * n + i] || v]);
+    }
+  }
+  tops.sort((a, b) => b[2] - a[2]);
+  if (tops.length > MAX_TREES) tops.length = MAX_TREES;
+  // Sous la couronne de chaque arbre retenu : sol nu (l'arbre en volume remplace le relief moulé).
+  // Le reste de la végétation (petits buissons, murets) garde le relief de surface.
+  for (const [i, j, h] of tops) {
+    const r = crownRadius(h) / step;
+    const R = Math.ceil(r);
+    for (let dj = -R; dj <= R; dj++) {
+      for (let di = -R; di <= R; di++) {
+        const ii = i + di, jj = j + dj;
+        if (ii < 0 || jj < 0 || ii >= n || jj >= n || di * di + dj * dj > r * r) continue;
+        const k = jj * n + ii;
+        if (veg[k] > 0) display[k] = ground[k];
+      }
+    }
+  }
+  const out = new Float32Array(tops.length * TREE_FIELDS);
+  tops.forEach(([i, j, h], t) => out.set([i * step, ground[j * n + i], j * step, h], t * TREE_FIELDS));
+  return out;
 }
 
 /** Point du contour le plus proche de (x, y). */
@@ -185,5 +257,5 @@ function closestOnRing(ring, x, y) {
 
 /** Tampons transférables du résultat (pour postMessage). */
 export function transferables(b) {
-  return [b.display.buffer, ...Object.values(b.roofs).map((a) => a.buffer), ...Object.values(b.walls).map((a) => a.buffer)];
+  return [b.display.buffer, b.trees.buffer, ...Object.values(b.roofs).map((a) => a.buffer), ...Object.values(b.walls).map((a) => a.buffer)];
 }

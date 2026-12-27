@@ -16,6 +16,7 @@ import { loadLabels, pickLabels, createLabelLayer } from '../ui/labels.js';
 import { createMinimap, formatKm } from '../ui/minimap.js';
 import { createOverflown } from '../ui/overflown.js';
 import { canTakeOff } from './takeoff.js';
+import { createFpsGuard } from './fpsGuard.js';
 import { toLatLon } from '../geo/frame.js';
 
 /**
@@ -185,6 +186,7 @@ export async function startFlight(site) {
     flying = true;
   });
 
+  const fpsGuard = createFpsGuard();
   function frame(now) {
     const dt = Math.min((now - last) / 1000, MAX_DT);
     last = now;
@@ -247,6 +249,10 @@ export async function startFlight(site) {
       minimap.draw({ glider, target: dest, distance: destDistance });
     }
     renderer.render(camera);
+    if (fpsGuard.tick(now, flying && !paused && !document.hidden && renderer.treesVisible && renderer.treeCount > 0)) {
+      renderer.setTreesVisible(false);
+      hud.flash('Affichage trop lent : arbres en volume coupés.', now / 1000);
+    }
     hud.update({
       glider, autopilot: ap, loading, now: now / 1000, viewName, allureName: ALLURES[glider.allure].name,
       near: overflown
@@ -265,6 +271,7 @@ export async function startFlight(site) {
   window.__sim = {
     isPaused: () => paused,
     glider, autopilot: ap, tiles, queue, source, toggles, visibleCount: () => visible.length, progress: () => progress,
+    treeCount: () => renderer.treeCount, treesVisible: () => renderer.treesVisible,
     labelCount: () => labels.length, shownLabels: () => shownLabels.map((l) => l.label.name),
   };
 }

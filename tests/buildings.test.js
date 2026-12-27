@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { parseBuildings, buildingMask, buildBuildings, inRing } from '../src/objects/buildings.js';
+import { parseBuildings, buildingMask, buildBuildings, inRing, buildTrees, DENSE_FOREST } from '../src/objects/buildings.js';
 
 const n = 33;
 const size = 64; // 2 m entre échantillons
@@ -88,10 +88,12 @@ describe('buildBuildings', () => {
   });
 
   test('aucune emprise : rien à construire, relief inchangé', () => {
-    const e = buildBuildings({ mns, mnt, rings: [], n, size });
+    const bare = Float32Array.from(mnt); bare[20 * n + 20] = 101; // un muret
+    const e = buildBuildings({ mns: bare, mnt, rings: [], n, size });
     expect(e.count).toBe(0);
     expect(e.roofs.position.length).toBe(0);
-    expect(Array.from(e.display)).toEqual(Array.from(mns));
+    expect(e.trees.length).toBe(0);
+    expect(Array.from(e.display)).toEqual(Array.from(bare));
   });
 
   test('sol nu absent (trou du MNT) : on garde le relief de surface', () => {
@@ -99,5 +101,46 @@ describe('buildBuildings', () => {
     holes[7 * n + 7] = -99999;
     const h = buildBuildings({ mns, mnt: holes, rings, n, size });
     expect(h.display[7 * n + 7]).toBe(109);
+  });
+});
+
+describe('buildTrees', () => {
+  const N = 41;
+  const flat = (v) => new Float32Array(N * N).fill(v);
+  /** Arbre en cloche de hauteur h centré en (ci, cj). */
+  function addTree(mns, ci, cj, h, r = 3) {
+    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+      const d = Math.hypot(i - ci, j - cj);
+      if (d <= r) mns[j * N + i] = Math.max(mns[j * N + i], 100 + h * (1 - (d / r) ** 2 * 0.6));
+    }
+  }
+
+  test('une cime par arbre, au sol nu, et sol nu sous la couronne', () => {
+    const mns = flat(100); const ground = flat(100);
+    addTree(mns, 10, 10, 12); addTree(mns, 28, 25, 8);
+    const display = Float32Array.from(mns);
+    const t = buildTrees({ mns, ground, mask: new Int32Array(N * N), display, n: N, step: 1 });
+    expect(t.length / 4).toBe(2);
+    expect([t[0], t[1], t[2], t[3]]).toEqual([10, 100, 10, 12]); // le plus haut d'abord
+    expect(t[7]).toBeCloseTo(8, 5);
+    expect(display[10 * N + 10]).toBe(100);
+  });
+
+  test('pas d\'arbre sur un bâtiment, ni pour un objet de moins de 3 m', () => {
+    const mns = flat(100); const ground = flat(100);
+    addTree(mns, 10, 10, 12); addTree(mns, 30, 30, 2);
+    const mask = new Int32Array(N * N);
+    for (let j = 5; j <= 15; j++) for (let i = 5; i <= 15; i++) mask[j * N + i] = 1;
+    const display = Float32Array.from(mns);
+    expect(buildTrees({ mns, ground, mask, display, n: N, step: 1 }).length).toBe(0);
+    expect(display[30 * N + 30]).toBeGreaterThan(101); // le buisson garde son relief
+  });
+
+  test('forêt dense : aucun arbre, le relief de surface reste', () => {
+    const mns = flat(118); const ground = flat(100);
+    const display = Float32Array.from(mns);
+    expect(buildTrees({ mns, ground, mask: new Int32Array(N * N), display, n: N, step: 1 }).length).toBe(0);
+    expect(display[200]).toBe(118);
+    expect(DENSE_FOREST).toBe(0.6);
   });
 });
