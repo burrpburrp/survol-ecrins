@@ -1,4 +1,4 @@
-// Source cartes.gouv.fr (services data.geopf.fr) : relief LiDAR HD avec repli, orthophoto.
+// Source cartes.gouv.fr (services data.geopf.fr) : relief LiDAR HD avec repli (RGE ALTI, SRTM), orthophoto.
 import { decodeBil, isMissing } from '../bil.js';
 import { getOrthoWmts } from './wmts.js';
 
@@ -9,6 +9,8 @@ export const ELEVATION_LAYERS = [
   { id: 'IGNF_LIDAR-HD_MNS_ELEVATION.ELEVATIONGRIDCOVERAGE.LAMB93', label: 'MNS' },
   { id: 'IGNF_LIDAR-HD_MNT_ELEVATION.ELEVATIONGRIDCOVERAGE.LAMB93', label: 'MNT' },
   { id: 'ELEVATION.ELEVATIONGRIDCOVERAGE.HIGHRES', label: 'RGE ALTI' },
+  // Dernier recours, 90 m : couvre aussi l'étranger (montagnes au-delà des frontières) et vaut 0 en mer.
+  { id: 'ELEVATION.ELEVATIONGRIDCOVERAGE.SRTM3', label: 'SRTM' },
 ];
 export const ORTHO_LAYER = 'ORTHOIMAGERY.ORTHOPHOTOS';
 

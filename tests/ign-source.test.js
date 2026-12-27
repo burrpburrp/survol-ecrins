@@ -135,3 +135,22 @@ describe('mesures', () => {
     expect(new IgnSource({ fetch: () => {}, orthoMode: 'wmts' }).orthoMode).toBe('wmts');
   });
 });
+
+describe('repli SRTM', () => {
+  const HR = 'ELEVATION.ELEVATIONGRIDCOVERAGE.HIGHRES';
+  const SRTM = 'ELEVATION.ELEVATIONGRIDCOVERAGE.SRTM3';
+  const empty = () => ok(bil(new Array(N * N).fill(-99999)));
+
+  test('SRTM bouche ce que les couches IGN laissent vide', async () => {
+    const f = fakeFetch({ [MNS]: empty, [MNT]: empty, [HR]: empty, [SRTM]: () => ok(bil(new Array(N * N).fill(0))) });
+    const r = await new IgnSource({ fetch: f }).getElevation([0, 0, 1, 1], N);
+    expect(Array.from(r.heights)).toEqual(new Array(N * N).fill(0));
+    expect(r.layers).toEqual(['SRTM']);
+  });
+
+  test('SRTM non demandé quand le LiDAR couvre tout', async () => {
+    const f = fakeFetch({ [MNS]: () => ok(bil(new Array(N * N).fill(1500))) });
+    await new IgnSource({ fetch: f }).getElevation([0, 0, 1, 1], N);
+    expect(f.calls.some((c) => c.url.includes(SRTM))).toBe(false);
+  });
+});

@@ -54,3 +54,17 @@ describe('repère et grille de racines', () => {
     expect(m.heightAt(1, 1000)).toBeCloseTo(1000, 5);
   });
 });
+
+describe('layersAt', () => {
+  test('couches du carré prêt le plus fin sous le point', async () => {
+    const src = {
+      getElevation: (bbox, n) => Promise.resolve({ heights: new Float32Array(n * n).fill(500), layers: ['RGE ALTI'] }),
+      getOrtho: (bbox, px) => Promise.resolve({ width: px, height: px, close() {} }),
+    };
+    const m = new TileManager({ source: src, queue: new RequestQueue({ concurrency: 64 }) });
+    expect(m.layersAt(0, 0)).toEqual([]);
+    m.update({ x: 0, y: 1e6, z: 0, ground: 0 });
+    await flush();
+    expect(m.layersAt(0, 0)).toEqual(['RGE ALTI']);
+  });
+});

@@ -7,7 +7,7 @@ import { sunPosition } from '../sun/sun.js';
 import { createGlider, stepGlider, setAllure, ALLURES, MAX_DT } from './glider.js';
 import { createAutopilot, setTarget, autopilotInput } from './autopilot.js';
 import { loadPlaces, nearestPlace } from '../ui/places.js';
-import { createHud } from '../ui/hud.js';
+import { createHud, reliefQuality } from '../ui/hud.js';
 import { createControls, VIEWS } from '../ui/controls.js';
 import { createPanel } from '../ui/panel.js';
 import { makeFoldable } from '../ui/fold.js';
@@ -111,6 +111,8 @@ export async function startFlight(site) {
   let visible = [];
   let loading = 0;
   let lastTiles = -Infinity;
+  let lastRelief = -Infinity;
+  let relief = '—';
   let last = performance.now();
 
   makeFoldable(document.getElementById('hud'), { key: 'survol.replie.hud', name: 'le tableau de bord' });
@@ -176,6 +178,11 @@ export async function startFlight(site) {
       shownLabels = [];
       labelLayer.hide();
     }
+    if (now - lastRelief > 500) {
+      lastRelief = now;
+      const layers = tiles.layersAt(glider.x, glider.z);
+      relief = layers.length ? reliefQuality(layers) : '—';
+    }
     const dest = ap.active ? ap.target : panel.selected();
     const destDistance = dest ? Math.hypot(dest.x - glider.x, dest.z - glider.z) : 0;
     minimapCanvas.hidden = !toggles.map;
@@ -188,6 +195,7 @@ export async function startFlight(site) {
       glider, autopilot: ap, loading, now: now / 1000, viewName, allureName: ALLURES[glider.allure].name,
       near: nearestPlace(places, glider.x, glider.z),
       reliefDown: !!tiles.lastError,
+      relief,
       target: dest ? { place: dest, distanceText: formatKm(destDistance) } : null,
     });
     debug?.frame(now, visible.length);

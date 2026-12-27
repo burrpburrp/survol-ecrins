@@ -124,28 +124,38 @@ export class TileManager {
     );
   }
 
-  /** Altitude au point (x, z) depuis le carré prêt le plus fin, en interpolation bilinéaire. */
-  heightAt(x, z) {
+  /** Carré prêt le plus fin sous le point (x, z), ou null. */
+  #finestAt(x, z) {
     const origin = gridOrigin();
     for (let level = MAX_LEVEL; level >= 0; level--) {
       const size = FRAME.grid.size / 2 ** level;
-      const ix = Math.floor((x - origin.x0) / size);
-      const iy = Math.floor((z - origin.z0) / size);
-      const t = this.ready.peek(`${level}/${ix}/${iy}`);
-      if (!t) continue;
-      const step = size / (N - 1);
-      const fx = (x - t.bounds.x0) / step;
-      const fz = (z - t.bounds.z0) / step;
-      const i = Math.min(Math.floor(fx), N - 2);
-      const j = Math.min(Math.floor(fz), N - 2);
-      const u = fx - i;
-      const v = fz - j;
-      const h = t.heights;
-      const a = h[j * N + i], b = h[j * N + i + 1], c = h[(j + 1) * N + i], d = h[(j + 1) * N + i + 1];
-      return (a * (1 - u) + b * u) * (1 - v) + (c * (1 - u) + d * u) * v;
+      const t = this.ready.peek(`${level}/${Math.floor((x - origin.x0) / size)}/${Math.floor((z - origin.z0) / size)}`);
+      if (t) return t;
     }
-    return 0;
+    return null;
   }
+
+  /** Couches de relief qui ont servi pour le carré le plus fin sous le point ([] si aucun). */
+  layersAt(x, z) {
+    return this.#finestAt(x, z)?.layers ?? [];
+  }
+
+  /** Altitude au point (x, z) depuis le carré prêt le plus fin, en interpolation bilinéaire. */
+  heightAt(x, z) {
+    const t = this.#finestAt(x, z);
+    if (!t) return 0;
+    const step = t.bounds.size / (N - 1);
+    const fx = (x - t.bounds.x0) / step;
+    const fz = (z - t.bounds.z0) / step;
+    const i = Math.min(Math.floor(fx), N - 2);
+    const j = Math.min(Math.floor(fz), N - 2);
+    const u = fx - i;
+    const v = fz - j;
+    const h = t.heights;
+    const a = h[j * N + i], b = h[j * N + i + 1], c = h[(j + 1) * N + i], d = h[(j + 1) * N + i + 1];
+    return (a * (1 - u) + b * u) * (1 - v) + (c * (1 - u) + d * u) * v;
+  }
+
 }
 
 /** Source passant par un Web Worker ; même interface que IgnSource. */
