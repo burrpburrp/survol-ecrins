@@ -139,7 +139,7 @@ function frame(now) {
   // Le choix des carrés est recalculé dix fois par seconde.
   if (now - lastTiles > 100) {
     lastTiles = now;
-    ({ visible, loading } = tiles.update({ x: glider.x, y: glider.y, z: glider.z }));
+    ({ visible, loading } = tiles.update({ x: glider.x, y: glider.y, z: glider.z, heading: glider.heading }));
   }
   renderer.syncTiles(visible);
   camera.position.set(glider.x, glider.y, glider.z);

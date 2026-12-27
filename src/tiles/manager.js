@@ -1,12 +1,11 @@
 // Gestionnaire de carrés : choix, chargement poli, cache mémoire, repli sur l'ancêtre prêt.
 import { LruCache, cachingFetch, limitFetch } from './cache.js';
 import { IgnSource, NoDataError } from './sources/ign.js';
-import { selectTiles, tileBounds, tileBboxL93, tileDistance } from './quadtree.js';
+import { selectTiles, tileBounds, tileBboxL93, tileDistance, isBehind } from './quadtree.js';
 
 export const N = 257;
 export const ORTHO_PX = 512;
 const MAX_LEVEL = 9;
-const ROOT_KEY = '0/0/0';
 
 const parse = (key) => { const [level, ix, iy] = key.split('/').map(Number); return { level, ix, iy, key }; };
 const parentKey = (t) => `${t.level - 1}/${t.ix >> 1}/${t.iy >> 1}`;
@@ -16,6 +15,16 @@ function orthoBbox(tile) {
   const b = tileBboxL93(tile);
   const d = tileBounds(tile).size / 256 / 2;
   return [b[0] + d, b[1] + d, b[2] - d, b[3] - d];
+}
+
+/**
+ * Priorité de chargement (la plus basse d'abord) : grossier d'abord, puis du plus proche au plus
+ * lointain ; un carré derrière le planeur compte trois fois plus loin. Niveau 0 en tête.
+ */
+export function tilePriority(t, view) {
+  if (t.level === 0) return -1;
+  const d = tileDistance(t, view) * (isBehind(t, view) ? 3 : 1);
+  return t.level * 1e6 + Math.min(d, 999999);
 }
 
 export class TileManager {
@@ -60,10 +69,7 @@ export class TileManager {
     const desired = selectTiles(view, { maxLevel: MAX_LEVEL, heightRange: this.#range });
     const wanted = this.wantedKeys(view);
     // Grossier d'abord (pour boucher vite), puis du plus proche au plus lointain ; la racine en tête.
-    const priority = (key) => {
-      const t = parse(key);
-      return key === ROOT_KEY ? -1 : t.level * 1e6 + Math.min(tileDistance(t, view), 999999);
-    };
+    const priority = (key) => tilePriority(parse(key), view);
     const wantedSet = new Set(wanted);
     this.queue.reprioritize((qk) => (wantedSet.has(qk.slice(5)) ? priority(qk.slice(5)) : null));
     for (const k of wanted) this.ready.get(k); // les carrés voulus restent les plus récents du cache

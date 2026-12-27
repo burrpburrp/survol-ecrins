@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { selectTiles, tileBounds, tileBboxL93, tileDistance } from '../src/tiles/quadtree.js';
+import { selectTiles, tileBounds, tileBboxL93, tileDistance, isBehind } from '../src/tiles/quadtree.js';
 import { ROOT } from '../src/geo/frame.js';
 
 const HALF = ROOT.size / 2;
@@ -84,5 +84,32 @@ describe('netteté au premier plan', () => {
       return x >= b.x0 && x < b.x0 + b.size && z >= b.z0 && z < b.z0 + b.size;
     });
     expect(at(400, 100).level).toBe(9);
+  });
+});
+
+describe('priorité à l’avant (cap du planeur)', () => {
+  const center = (t) => { const b = tileBounds(t); return { x: b.x0 + b.size / 2, z: b.z0 + b.size / 2 }; };
+
+  test('sans cap, la sélection est identique', () => {
+    const cam = { x: 0, y: 3000, z: 0, ground: 0 };
+    const keys = (l) => l.map((t) => t.key).sort();
+    expect(keys(selectTiles(cam, { kBehind: 0.5 }))).toEqual(keys(selectTiles(cam, { kBehind: 1.0 })));
+  });
+
+  test('derrière le planeur, moins de carrés fins', () => {
+    // Cap au nord : derrière = vers le sud (z croissant). Position hors des coins de la grille.
+    const cam = { x: 1234, y: 300, z: 2777, ground: 0, heading: 0 };
+    const fine = selectTiles(cam).filter((t) => t.level >= 6);
+    const behind = fine.filter((t) => center(t).z > cam.z + 2000).length;
+    const ahead = fine.filter((t) => center(t).z < cam.z - 2000).length;
+    expect(behind).toBeLessThan(ahead / 2);
+    expect(selectTiles(cam).length).toBeLessThan(selectTiles({ ...cam, heading: undefined }).length * 0.8);
+  });
+
+  test('isBehind : faux sans cap et pour un carré proche', () => {
+    const t = { level: 9, ix: 256, iy: 300 }; // au sud du centre
+    expect(isBehind(t, { x: 0, z: 0 })).toBe(false);
+    expect(isBehind(t, { x: 0, z: 0, heading: 0 })).toBe(true);
+    expect(isBehind({ level: 9, ix: 256, iy: 256 }, { x: 0, z: 0, heading: 0 })).toBe(false);
   });
 });

@@ -38,13 +38,37 @@ export function tileDistance(tile, cam, range = null) {
   return Math.max(Math.hypot(dx, dz), dy);
 }
 
-/** Carrés à afficher : un carré est découpé tant que sa distance au point de vue est < k × côté. */
-export function selectTiles(cam, { maxLevel = 9, k = 1.0, heightRange = null } = {}) {
+const BEHIND_COS = Math.cos((100 * Math.PI) / 180);
+
+/**
+ * Le carré est-il derrière le planeur ? Angle entre le cap (0 = nord, au sol (sin h, −cos h))
+ * et la direction du carré supérieur à 100°, et carré à plus d’un quart de son côté.
+ * Sans cap connu, jamais.
+ */
+export function isBehind(tile, cam) {
+  if (cam.heading === undefined || cam.heading === null) return false;
+  const { x0, z0, size } = tileBounds(tile);
+  const dx = Math.max(x0 - cam.x, 0, cam.x - (x0 + size));
+  const dz = Math.max(z0 - cam.z, 0, cam.z - (z0 + size));
+  if (Math.hypot(dx, dz) <= size / 4) return false;
+  const vx = x0 + size / 2 - cam.x;
+  const vz = z0 + size / 2 - cam.z;
+  const len = Math.hypot(vx, vz);
+  const cos = (vx * Math.sin(cam.heading) - vz * Math.cos(cam.heading)) / len;
+  return cos < BEHIND_COS;
+}
+
+/**
+ * Carrés à afficher : un carré est découpé tant que sa distance au point de vue est < k × côté
+ * (kBehind × côté s'il est derrière le planeur : moins de détail là où l'on ne regarde pas).
+ */
+export function selectTiles(cam, { maxLevel = 9, k = 1.0, kBehind = 0.5, heightRange = null } = {}) {
   const out = [];
   const visit = (level, ix, iy) => {
     const t = { level, ix, iy, key: key(level, ix, iy) };
     const size = ROOT.size / 2 ** level;
-    if (level < maxLevel && tileDistance(t, cam, heightRange?.(t)) < k * size) {
+    const kk = isBehind(t, cam) ? kBehind : k;
+    if (level < maxLevel && tileDistance(t, cam, heightRange?.(t)) < kk * size) {
       for (let j = 0; j < 2; j++) for (let i = 0; i < 2; i++) visit(level + 1, ix * 2 + i, iy * 2 + j);
     } else {
       out.push(t);

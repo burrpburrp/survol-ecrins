@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { TileManager } from '../src/tiles/manager.js';
+import { TileManager, tilePriority } from '../src/tiles/manager.js';
 import { RequestQueue } from '../src/tiles/queue.js';
 import { selectTiles } from '../src/tiles/quadtree.js';
 
@@ -115,5 +115,17 @@ describe('TileManager', () => {
       expect(m.readyCount).toBeLessThanOrEqual(40);
     }
     expect(evicted.length).toBeGreaterThan(0);
+  });
+});
+
+describe('tilePriority', () => {
+  test('un carré devant passe avant un carré derrière à distance égale', () => {
+    const view = { x: 0, y: 3000, z: 0, ground: 0, heading: 0 };
+    const north = { level: 8, ix: 128, iy: 100, key: '8/128/100' };
+    const south = { level: 8, ix: 128, iy: 155, key: '8/128/155' };
+    expect(tilePriority(north, view)).toBeLessThan(tilePriority(south, view));
+  });
+  test('les carrés de niveau 0 passent toujours en premier', () => {
+    expect(tilePriority({ level: 0, ix: 0, iy: 0, key: '0/0/0' }, { x: 0, y: 0, z: 0 })).toBe(-1);
   });
 });
