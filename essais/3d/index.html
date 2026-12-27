@@ -273,7 +273,8 @@ function buildV4({ mns, mnt, base, img, px, tops, rings, vegZones, groundTex }) 
 
     // Toit : deux pans (découpe par la ligne de faîtage), triangulés.
     const roofCol = new THREE.Color().setRGB(...(nrgb ? rgb.map((v) => v / nrgb / 255) : [0.6, 0.35, 0.25]), THREE.SRGBColorSpace);
-    roofCol.offsetHSL(0, 0.04, 0.06);
+    // La photo vue d'avion ternit les toits : un peu plus de couleur, et les tuiles vers la terre cuite.
+    { const h = roofCol.getHSL({}); if (h.s < 0.25 && (h.h < 0.11 || h.h > 0.9)) roofCol.setHSL(0.03 + rnd() * 0.03, 0.35 + rnd() * 0.15, Math.min(0.42, h.l + 0.05)); else roofCol.offsetHSL(0, 0.08, 0.04); }
     const halves = pitched ? [clipHalf(P, (p) => across(p) - wMid), clipHalf(P, (p) => wMid - across(p))] : [P];
     for (const poly of halves) {
       if (poly.length < 3) continue;
@@ -367,7 +368,8 @@ function buildV4({ mns, mnt, base, img, px, tops, rings, vegZones, groundTex }) 
       const ch = conifer ? h * 0.75 : Math.max(2, h * 0.55);
       let c = new THREE.Color().setRGB(...orthoAt(i, j).map((v) => v / 255), THREE.SRGBColorSpace);
       const hsl = c.getHSL({});
-      if (hsl.l > 0.42 || hsl.l < 0.05 || hsl.s < 0.08) c = new THREE.Color(conifer ? '#33482c' : '#55703c');
+      // Couleur hors des verts (ombre, toit, route sous la cime) : vert moyen.
+      if (hsl.l > 0.42 || hsl.l < 0.05 || hsl.s < 0.08 || hsl.h < 0.12 || hsl.h > 0.45) c = new THREE.Color(conifer ? '#33482c' : '#55703c');
       c.offsetHSL((rnd() - 0.5) * 0.04, 0.08 + (rnd() - 0.5) * 0.1, 0.1 + (rnd() - 0.5) * 0.08);
       const rot = rnd() * 6.28; q.setFromAxisAngle(Y, rot);
       const lean = 0.9 + rnd() * 0.2;
@@ -547,6 +549,7 @@ async function main() {
   sun.castShadow = true;
   sun.shadow.mapSize.set(4096, 4096);
   Object.assign(sun.shadow.camera, { left: -560, right: 560, top: 560, bottom: -560, near: 10, far: 2000 });
+  sun.shadow.camera.updateProjectionMatrix();
   sun.shadow.bias = -0.0004;
   sun.shadow.normalBias = 0.6;
   sun.target.position.set(0, 0, 0); scene.add(sun.target);
