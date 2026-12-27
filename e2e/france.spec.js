@@ -14,3 +14,40 @@ test('la page France s’ouvre', async ({ page, context }) => {
   await expect(page).toHaveTitle('Survol de la France');
   expect(errors.filter((e) => !/404|Failed to load resource/.test(e))).toEqual([]);
 });
+
+const { readFileSync } = await import('node:fs');
+const relief = readFileSync(new URL('./fixtures/relief.bil', import.meta.url));
+const ortho = readFileSync(new URL('./fixtures/ortho.jpg', import.meta.url));
+const cors = { 'access-control-allow-origin': '*' };
+
+/** Faux IGN : relief, orthophoto, géocodage vide. */
+async function fakeIgn(context) {
+  await context.route(/data\.geopf\.fr/, (route) => {
+    const url = decodeURIComponent(route.request().url());
+    if (/geocodage/.test(url)) return route.fulfill({ status: 200, body: '{"features":[]}', contentType: 'application/json', headers: cors });
+    if (/x-bil/.test(url)) return route.fulfill({ status: 200, body: relief, contentType: 'image/x-bil;bits=32', headers: cors });
+    return route.fulfill({ status: 200, body: ortho, contentType: 'image/jpeg', headers: cors });
+  });
+}
+
+test('France : vol depuis l’adresse, sans destinations', async ({ page, context }) => {
+  await fakeIgn(context);
+  const errors = collectErrors(page);
+  await page.goto('/france/?lat=45&lon=6.3&cap=90&h=600&stride=16');
+  await expect(page.locator('#start')).toBeHidden({ timeout: 20_000 }); // décollage automatique
+  await expect(page.locator('#hud-alt')).toHaveText(/^\d[\d\s ]* m$/);
+  await expect(page.locator('#dest')).toBeHidden();
+  expect(await page.evaluate(() => Math.round(window.__sim.glider.heading * 180 / Math.PI))).toBe(90);
+  // Vol bien au-delà d'une racine (131 km) : des carrés arrivent toujours.
+  await page.evaluate(() => { window.__sim.glider.x += 200000; });
+  await expect.poll(() => page.evaluate(() => window.__sim.visibleCount()), { timeout: 20_000 }).toBeGreaterThan(0);
+  expect(errors).toEqual([]);
+});
+
+test('France : « Changer de lieu » ramène à la carte', async ({ page, context }) => {
+  await fakeIgn(context);
+  await page.goto('/france/?lat=45&lon=6.3&stride=16');
+  await expect(page.locator('#start')).toBeHidden({ timeout: 20_000 });
+  await page.getByRole('button', { name: 'Changer de lieu' }).click();
+  await expect(page).toHaveURL(/depuis=45\.0\d*,6\.3/);
+});

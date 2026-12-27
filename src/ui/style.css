@@ -71,3 +71,4 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0d1520; col
 body.immersive #hud, body.immersive #panel, body.immersive #labels, body.immersive #minimap, body.immersive #message,
 body.immersive #help-btn, body.immersive #paused, body.immersive #debug { display: none !important; }
 body.immersive #credits { background: none; opacity: 0.45; font-size: 0.65rem; right: auto; left: 8px; bottom: 4px; }
+#change-place { width: 100%; margin-top: 8px; padding: 6px 10px; border-radius: 6px; color: #fff; font: inherit; }

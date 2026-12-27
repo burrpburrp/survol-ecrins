@@ -52,6 +52,7 @@
         <div class="row"><label for="date" class="sr">Date</label><input id="date" type="date" />
           <label for="hour" class="hour-label">Heure : <output id="hour-out" for="hour"></output></label></div>
         <input id="hour" type="range" min="5" max="21.5" step="0.25" value="11"/>
+        <button id="change-place" type="button" title="Revenir à la carte (touche Échap)">Changer de lieu</button>
       </div>
       <p id="panel-note" hidden></p>
     </aside>
@@ -69,25 +70,22 @@
           <tr><th>Flèche bas</th><td>Cabrer (le nez monte)</td></tr>
           <tr><th>+ et −</th><td>Plus vite, moins vite : Flânerie, Promenade, Voyage</td></tr>
           <tr><th>Pavé numérique</th><td>Regarder : 8 devant, 4 à gauche, 6 à droite, 2 derrière, 0 dessous</td></tr>
-          <tr><th>i</th><td>Noms des lieux</td></tr>
           <tr><th>m</th><td>Carte</td></tr>
           <tr><th>h</th><td>Affichage immersif (rien que le paysage)</td></tr>
           <tr><th>Boutons ▴ et ▾</th><td>Réduire ou agrandir les cadres d'informations</td></tr>
           <tr><th>Barre d'espace</th><td>Pause</td></tr>
         </table>
-        <p>Pour se laisser porter : choisir une destination à droite, puis « Y aller ». Une flèche gauche ou droite reprend la main.</p>
+        <p>Échap ou « Changer de lieu » ramène à la carte pour choisir un autre départ.</p>
         <button id="help-close" type="button">Reprendre le vol</button>
       </div>
     </div>
 
-    <footer id="credits">© IGN — cartes.gouv.fr · noms : © contributeurs OpenStreetMap, Overture Maps</footer>
+    <footer id="credits">© IGN — cartes.gouv.fr</footer>
 
     <div id="start">
       <h1>Survol de la France</h1>
-      <p>Un vol calme, en planeur, au-dessus du massif. Le planeur ne perd jamais d'altitude et évite tout seul le relief.</p>
-      <p>Au clavier, les flèches agissent comme un manche d'avion : flèche haut pour piquer, flèche bas pour cabrer.</p>
-      <p>Vitesse : touches + et −. Vues : pavé numérique 8 devant, 4 gauche, 6 droite, 2 arrière, 0 dessous. Touche i : noms des lieux. Touche m : carte. Touche h : rien que le paysage. Barre d'espace : pause. Le bouton « ? » rappelle tout cela.</p>
-      <p>Choisissez un lieu à droite et « Y aller » pour vous laisser porter. Les petits boutons ▴ réduisent les cadres d'informations.</p>
+      <p>Un vol calme, en planeur. Le planeur ne perd jamais d'altitude et évite tout seul le relief.</p>
+      <p>Au clavier, les flèches agissent comme un manche d'avion : flèche haut pour piquer, flèche bas pour cabrer. Vitesse : touches + et −. Échap : changer de lieu. Le bouton « ? » rappelle toutes les commandes.</p>
       <button id="takeoff" type="button">Décoller</button>
     </div>
 

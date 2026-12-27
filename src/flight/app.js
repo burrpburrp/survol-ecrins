@@ -14,6 +14,8 @@ import { makeFoldable } from '../ui/fold.js';
 import { createDebugPanel } from '../ui/debug.js';
 import { loadLabels, pickLabels, createLabelLayer } from '../ui/labels.js';
 import { createMinimap, formatKm } from '../ui/minimap.js';
+import { createOverflown } from '../ui/overflown.js';
+import { toLatLon } from '../geo/frame.js';
 
 /**
  * Configuration d'un site (Écrins, France).
@@ -21,12 +23,13 @@ import { createMinimap, formatKm } from '../ui/minimap.js';
  * @property {'ecrins'|'france'} id
  * @property {string|null} placesUrl   destinations du panneau ; null = pas de destinations
  * @property {string|null} labelsUrl   noms des lieux préparés ; null = aucun
- * @property {(places: object[]) => {x: number, z: number, y: number, heading: number, agl: number}} start
- *           départ dans le repère local ; agl = hauteur minimale au-dessus du sol au décollage
+ * @property {(places: object[]) => {x: number, z: number, y: number|null, heading: number, agl: number, allure?: number}} start
+ *           départ dans le repère local. Au décollage : y = max(y, sol + agl) ; y null = exactement sol + agl
  * @property {boolean} autoTakeoff     décollage automatique, sans l'écran d'accueil
  * @property {{contains: (x: number, z: number) => boolean, returnTarget: (x: number, z: number) => object, edgeMessage: string}} zone
  *           zone de vol, et point de retour quand on en sort
- * @property {(() => void)|null} onChangePlace
+ * @property {((pos: {lat: number, lon: number}) => void)|null} onChangePlace
+ *           « Changer de lieu » (bouton #change-place et touche Échap), à la position actuelle
  */
 
 /** Lance le simulateur pour ce site. */
@@ -75,6 +78,7 @@ export async function startFlight(site) {
     onAllure: (d) => setAllure(glider, glider.allure + d),
     onView: (name) => { viewName = name; },
     onToggle: (what) => {
+      if (what === 'labels' && !site.labelsUrl) { hud.flash('Noms des lieux : bientôt.', last / 1000); return; }
       if (what === 'immersive') setImmersive(!toggles.immersive);
       else toggles[what] = !toggles[what];
     },
@@ -84,8 +88,9 @@ export async function startFlight(site) {
 
   const places = site.placesUrl ? await loadPlaces(site.placesUrl) : [];
   const start = site.start(places);
-  const glider = createGlider({ x: start.x, y: start.y, z: start.z });
+  const glider = createGlider({ x: start.x, y: start.y ?? 2000, z: start.z });
   glider.heading = start.heading;
+  if (start.allure !== undefined) setAllure(glider, start.allure);
 
   // Noms des lieux (touche i) : chargés à part, le vol n'en dépend pas.
   let labels = [];
@@ -114,6 +119,14 @@ export async function startFlight(site) {
   let loading = 0;
   let lastTiles = -Infinity;
   let lastRelief = -Infinity;
+  let lastSun = -Infinity;
+  let sunTime = null;
+  // Soleil calculé pour la position du planeur (recalculé toutes les 10 s en vol).
+  const updateSun = () => {
+    if (!sunTime) return;
+    const { lat, lon } = toLatLon(glider.x, glider.z);
+    renderer.setSun(sunPosition(sunTime, lat, lon).dir);
+  };
   let relief = '—';
   let last = performance.now();
 
@@ -123,8 +136,20 @@ export async function startFlight(site) {
   const panel = createPanel({
     places,
     onGo: (p) => { setTarget(ap, p); hud.flash(`Pilote automatique : cap sur ${p.name}`, last / 1000); },
-    onTime: (t) => renderer.setSun(sunPosition(t).dir),
+    onTime: (t) => { sunTime = t; updateSun(); },
   });
+  if (!places.length) {
+    // Pas de destinations (site France) : le panneau ne garde que l'heure.
+    document.getElementById('dest').closest('.row').hidden = true;
+    document.querySelector('#panel .title').textContent = 'Heure';
+    for (const el of [document.getElementById('hud-target'), document.getElementById('hud-target').previousElementSibling]) el.hidden = true;
+  }
+  if (site.onChangePlace) {
+    const changePlace = () => site.onChangePlace(toLatLon(glider.x, glider.z));
+    document.getElementById('change-place')?.addEventListener('click', changePlace);
+    window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && helpEl.hidden) changePlace(); });
+  }
+  const overflown = places.length ? null : createOverflown();
 
   // On ne décolle qu'une fois le relief de départ connu (ou au bout de 10 s si l'IGN ne répond pas),
   // pour ne jamais partir à travers une montagne pas encore chargée.
@@ -137,7 +162,8 @@ export async function startFlight(site) {
   };
   takeoff.addEventListener('click', () => {
     document.getElementById('start').hidden = true;
-    glider.y = Math.max(glider.y, heightAt(glider.x, glider.z) + start.agl);
+    const ground = heightAt(glider.x, glider.z);
+    glider.y = start.y === null ? ground + start.agl : Math.max(glider.y, ground + start.agl);
     flying = true;
   });
 
@@ -180,6 +206,8 @@ export async function startFlight(site) {
       shownLabels = [];
       labelLayer.hide();
     }
+    if (now - lastSun > 10000) { lastSun = now; updateSun(); }
+    if (overflown) { const { lat, lon } = toLatLon(glider.x, glider.z); overflown.update(lat, lon, now); }
     if (now - lastRelief > 500) {
       lastRelief = now;
       const layers = tiles.layersAt(glider.x, glider.z);
@@ -195,7 +223,9 @@ export async function startFlight(site) {
     renderer.render(camera);
     hud.update({
       glider, autopilot: ap, loading, now: now / 1000, viewName, allureName: ALLURES[glider.allure].name,
-      near: nearestPlace(places, glider.x, glider.z),
+      near: overflown
+        ? (overflown.name() ? { place: { name: overflown.name() }, distance: 0 } : null)
+        : nearestPlace(places, glider.x, glider.z),
       reliefDown: !!tiles.lastError,
       relief,
       target: dest ? { place: dest, distanceText: formatKm(destDistance) } : null,
