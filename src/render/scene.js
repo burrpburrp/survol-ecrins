@@ -1,13 +1,32 @@
 // Scène : carrés de terrain synchronisés avec le gestionnaire, ciel, couleurs du soleil.
 import * as THREE from 'three';
 import { buildTileGeometry } from './terrainMesh.js';
-import { createTerrainMaterial, orthoTexture, sharedUniforms } from './terrainMaterial.js';
+import { createTerrainMaterial, orthoTexture, sharedUniforms, wallMaterial } from './terrainMaterial.js';
 import { createSky, skyUniforms } from './sky.js';
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const lerp = (a, b, t) => a + (b - a) * t;
 const mixV = (a, b, t) => a.map((x, i) => lerp(x, b[i], t));
 function dropArray() { this.array = null; }
+
+/** Bâtiments du carré : toits drapés de la même photo que le terrain, murs colorés. */
+function addBuildings(mesh, tile) {
+  const { roofs, walls } = tile.objects;
+  const part = (arrays, material) => {
+    if (!arrays.position.length) return;
+    const g = new THREE.BufferGeometry();
+    for (const [name, a] of Object.entries(arrays)) {
+      g.setAttribute(name, new THREE.BufferAttribute(a, name === 'uv' ? 2 : 3));
+      g.getAttribute(name).onUpload(dropArray);
+    }
+    g.computeBoundingSphere();
+    const m = new THREE.Mesh(g, material);
+    m.position.set(tile.bounds.x0, 0, tile.bounds.z0);
+    mesh.add(m);
+  };
+  part(roofs, mesh.material);
+  part(walls, wallMaterial());
+}
 
 export class SceneRenderer {
   constructor(canvas, { stride = 1 } = {}) {
@@ -45,6 +64,7 @@ export class SceneRenderer {
       for (const name of ['position', 'normal', 'uv']) geometry.getAttribute(name).onUpload(dropArray);
       const mesh = new THREE.Mesh(geometry, createTerrainMaterial(tex));
       mesh.userData.texture = tex;
+      if (t.objects) addBuildings(mesh, t);
       this.scene.add(mesh);
       this.meshes.set(t.key, mesh);
     }
@@ -52,6 +72,7 @@ export class SceneRenderer {
     for (const [key, mesh] of this.meshes) {
       if (keep.has(key)) continue;
       this.scene.remove(mesh);
+      for (const child of mesh.children) child.geometry.dispose(); // matériaux partagés
       mesh.geometry.dispose();
       mesh.material.dispose();
       mesh.userData.texture?.dispose();

@@ -1,6 +1,7 @@
 // Web Worker : téléchargement et décodage du relief (BIL) et des orthophotos hors du fil principal.
 import { IgnSource } from './sources/ign.js';
 import { cachingFetch, limitFetch, MAX_REQUESTS } from './cache.js';
+import { transferables } from '../objects/buildings.js';
 
 // Une seule limite pour toutes les requêtes IGN de la page (relief, orthophoto, tuiles WMTS).
 const net = cachingFetch(limitFetch(fetch.bind(self), MAX_REQUESTS));
@@ -15,7 +16,10 @@ self.onmessage = async ({ data }) => {
   const ctrl = new AbortController();
   controllers.set(id, ctrl);
   try {
-    if (kind === 'elevation') {
+    if (kind === 'objects') {
+      const r = await source.getObjects(data.bbox, data.n, ctrl.signal);
+      self.postMessage({ id, ok: true, value: r }, r ? transferables(r) : []);
+    } else if (kind === 'elevation') {
       const r = await source.getElevation(data.bbox, data.n, ctrl.signal);
       self.postMessage({ id, ok: true, value: r }, [r.heights.buffer]);
     } else {

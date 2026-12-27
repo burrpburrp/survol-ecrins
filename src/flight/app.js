@@ -27,6 +27,7 @@ import { toLatLon } from '../geo/frame.js';
  * @property {(places: object[]) => {x: number, z: number, y: number|null, heading: number, agl: number, allure?: number}} start
  *           départ dans le repère local. Au décollage : y = max(y, sol + agl) ; y null = exactement sol + agl
  * @property {boolean} autoTakeoff     décollage automatique, sans l'écran d'accueil
+ * @property {boolean} [objects]       bâtiments en volume près du planeur
  * @property {{contains: (x: number, z: number) => boolean, returnTarget: (x: number, z: number) => object, edgeMessage: string}} zone
  *           zone de vol, et point de retour quand on en sort
  * @property {((pos: {lat: number, lon: number}) => void)|null} onChangePlace
@@ -54,7 +55,8 @@ export async function startFlight(site) {
   // 5 carrés à la fois = 10 requêtes (relief + orthophoto) ; la limite stricte est dans la source.
   const queue = new RequestQueue({ concurrency: LOAD_CONCURRENCY });
   const source = createSource({ orthoMode: params.get('ortho') === 'wmts' ? 'wmts' : 'wms' });
-  const tiles = new TileManager({ source, queue });
+  // Bâtiments en volume près du planeur (site France) ; ?objets=0 les coupe.
+  const tiles = new TileManager({ source, queue, objects: Boolean(site.objects) && params.get('objets') !== '0' });
   const debug = params.has('debug') ? createDebugPanel({ source, tiles, queue }) : null;
   const heightAt = (x, z) => tiles.heightAt(x, z);
   const hud = createHud();

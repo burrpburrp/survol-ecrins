@@ -131,6 +131,37 @@ describe('TileManager', () => {
     expect(r.loading).toBeGreaterThan(0); // les carrés de derrière sont toujours demandés
   });
 
+  test('bâtiments : demandés seulement pour les carrés fins sur relief LiDAR, et si le site les veut', async () => {
+    const src = fakeSource({ height: 1000 });
+    const asked = [];
+    src.getObjects = async (bbox) => { asked.push(bbox); return { display: new Float32Array(N * N).fill(990), roofs: {}, walls: {}, count: 2 }; };
+    const cam = { x: 0, y: 1100, z: 0, ground: 1000, heading: 0 };
+    const m = new TileManager({ source: src, queue: new RequestQueue({ concurrency: 64 }), objects: true });
+    for (let i = 0; i < 20; i++) { m.update(cam); await flush(); }
+    const { visible } = m.update(cam);
+    const fine = visible.filter((t) => t.level >= 8);
+    expect(fine.length).toBeGreaterThan(0);
+    for (const t of visible) expect(Boolean(t.objects)).toBe(t.level >= 8);
+    expect(asked.length).toBe([...m.ready.values()].filter((t) => t.level >= 8).length);
+    expect(m.heightAt(0, 0)).toBe(1000); // le planeur évite toujours la surface (toits compris)
+
+    const off = new TileManager({ source: src, queue: new RequestQueue({ concurrency: 64 }) });
+    asked.length = 0;
+    for (let i = 0; i < 20; i++) { off.update(cam); await flush(); }
+    expect(asked.length).toBe(0);
+  });
+
+  test('bâtiments : un échec laisse le carré sans bâtiments, mais prêt', async () => {
+    const src = fakeSource({ height: 1000 });
+    src.getObjects = async () => { throw new Error('WFS en panne'); };
+    const cam = { x: 0, y: 1100, z: 0, ground: 1000, heading: 0 };
+    const m = new TileManager({ source: src, queue: new RequestQueue({ concurrency: 64 }), objects: true });
+    for (let i = 0; i < 20; i++) { m.update(cam); await flush(); }
+    const r = m.update(cam);
+    expect(r.progress).toBe(1);
+    expect(r.visible.some((t) => t.level >= 8 && t.objects === null)).toBe(true);
+  });
+
   test('hasGroundAt : faux tant que le carré sous le point n’est pas prêt', async () => {
     const m = new TileManager({ source: fakeSource({ height: 1000 }), queue: new RequestQueue() });
     expect(m.hasGroundAt(0, 0)).toBe(false);

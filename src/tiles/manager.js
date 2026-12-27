@@ -7,6 +7,8 @@ import { selectTiles, tileBounds, tileBboxL93, tileDistance, isBehind } from './
 export const N = 257;
 export const ORTHO_PX = 512;
 const MAX_LEVEL = 9;
+/** Bâtiments en volume sur les carrés de ce niveau et plus fins (512 m et 256 m de côté) : près du planeur. */
+export const OBJECT_LEVEL = 8;
 
 const parse = (key) => { const [level, ix, iy] = key.split('/').map(Number); return { level, ix, iy, key }; };
 const parentKey = (t) => `${t.level - 1}/${t.ix >> 1}/${t.iy >> 1}`;
@@ -30,8 +32,9 @@ export function tilePriority(t, view) {
 }
 
 export class TileManager {
-  constructor({ source, queue, maxTiles = 300, onEvict = () => {} }) {
+  constructor({ source, queue, maxTiles = 300, onEvict = () => {}, objects = false }) {
     this.source = source;
+    this.objects = objects && typeof source.getObjects === 'function';
     this.queue = queue;
     this.ready = new LruCache(maxTiles, (k, t) => { t.ortho?.close?.(); onEvict(t); });
     this.lastError = null;
@@ -117,7 +120,16 @@ export class TileManager {
         this.source.getElevation(tileBboxL93(tile), N, signal),
         this.source.getOrtho(orthoBbox(tile), ORTHO_PX, signal),
       ]);
-      return { key: tile.key, level: tile.level, bounds: tileBounds(tile), heights: elev.heights, layers: elev.layers, ortho };
+      // Près du planeur, sur le relief LiDAR : bâtiments en volume. Un échec laisse le carré tel quel.
+      let objects = null;
+      if (this.objects && tile.level >= OBJECT_LEVEL && elev.layers[0] === 'MNS') {
+        try {
+          objects = await this.source.getObjects(tileBboxL93(tile), N, signal);
+        } catch (e) {
+          if (e?.name === 'AbortError') throw e;
+        }
+      }
+      return { key: tile.key, level: tile.level, bounds: tileBounds(tile), heights: elev.heights, layers: elev.layers, ortho, objects };
     };
     this.queue.push(`tile:${tile.key}`, priority, job).then(
       (data) => {
@@ -178,7 +190,7 @@ export class TileManager {
 export class WorkerSource {
   constructor({ orthoMode = 'wms', createWorker = () => new Worker(new URL('./worker.js', import.meta.url), { type: 'module' }) } = {}) {
     this.orthoMode = orthoMode;
-    this.stats = { elevation: { count: 0, totalMs: 0 }, ortho: { count: 0, totalMs: 0 } };
+    this.stats = { elevation: { count: 0, totalMs: 0 }, ortho: { count: 0, totalMs: 0 }, objects: { count: 0, totalMs: 0 } };
     this.worker = createWorker();
     this.worker.postMessage({ id: 0, kind: 'config', orthoMode });
     this.pending = new Map();
@@ -201,7 +213,7 @@ export class WorkerSource {
   #call(msg, signal) {
     const id = this.nextId++;
     const t0 = performance.now();
-    const stat = this.stats[msg.kind === 'elevation' ? 'elevation' : 'ortho'];
+    const stat = this.stats[msg.kind] ?? this.stats.ortho;
     return new Promise((resolve, reject) => {
       this.pending.set(id, {
         resolve: (v) => { stat.count++; stat.totalMs += performance.now() - t0; resolve(v); },
@@ -213,6 +225,7 @@ export class WorkerSource {
   }
   getElevation(bbox, n, signal) { return this.#call({ kind: 'elevation', bbox, n }, signal); }
   getOrtho(bbox, px, signal) { return this.#call({ kind: 'ortho', bbox, px }, signal); }
+  getObjects(bbox, n, signal) { return this.#call({ kind: 'objects', bbox, n }, signal); }
 }
 
 /** Source par défaut : Web Worker si disponible, sinon fil principal. */

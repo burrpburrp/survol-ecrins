@@ -25,8 +25,17 @@ const vertexShader = /* glsl */ `
 varying vec2 vUv;
 varying vec3 vW;
 varying vec3 vN;
+#ifdef WALLS
+attribute vec3 color;
+varying vec3 vCol;
+#endif
 void main() {
+  #ifdef WALLS
+  vCol = color;
+  vUv = vec2(0.0);
+  #else
   vUv = uv;
+  #endif
   vN = normal;
   vec4 w = modelMatrix * vec4(position, 1.0);
   vW = w.xyz;
@@ -44,10 +53,17 @@ uniform float uFogDen;
 varying vec2 vUv;
 varying vec3 vW;
 varying vec3 vN;
+#ifdef WALLS
+varying vec3 vCol;
+#endif
 void main() {
   #include <logdepthbuf_fragment>
   vec3 n = normalize(vN);
+  #ifdef WALLS
+  vec3 t = pow(vCol, vec3(2.2)); // couleurs données en sRGB
+  #else
   vec3 t = texture2D(uOrtho, vUv).rgb;
+  #endif
   // Blanc pur au niveau de la mer : trou de l'orthophoto en mer près des côtes, repeint en bleu.
   if (vW.y < SEA_MAX_H && min(min(t.r, t.g), t.b) > 0.98) t = uSea;
   vec3 c = t * 0.95;
@@ -82,6 +98,16 @@ export function createTerrainMaterial(orthoTexture = null) {
     fragmentShader,
     uniforms: { ...sharedUniforms, uOrtho: { value: orthoTexture ?? placeholder() } },
   });
+}
+
+let walls = null;
+/** Matériau des murs des bâtiments : même lumière et même brume que le terrain, couleur par sommet (sRGB). */
+export function wallMaterial() {
+  walls ??= new THREE.ShaderMaterial({
+    vertexShader, fragmentShader, defines: { WALLS: '' },
+    uniforms: { ...sharedUniforms, uOrtho: { value: placeholder() } },
+  });
+  return walls;
 }
 
 /** Texture WebGL à partir de l'ImageBitmap de l'orthophoto (ligne 0 au nord). */

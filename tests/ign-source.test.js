@@ -161,4 +161,35 @@ describe('repli SRTM', () => {
     await new IgnSource({ fetch: f }).getElevation([0, 0, 1, 1], N);
     expect(f.calls.some((c) => c.url.includes(SRTM))).toBe(false);
   });
+
+  test('getObjects : bâtiments construits à partir de la surface, du sol nu et de la BD TOPO', async () => {
+    const n = 5; // pas de 1 m, bbox étendue d'un demi-pas
+    const bbox = [999.5, 1995.5, 1004.5, 2000.5];
+    const mns = new Array(n * n).fill(100); mns[2 * n + 2] = 107;
+    const json = { features: [{ geometry: { type: 'Polygon', coordinates: [[[1001, 1999], [1003, 1999], [1003, 1997], [1001, 1997], [1001, 1999]]] } }] };
+    const calls = [];
+    const fetch = async (url) => {
+      calls.push(url);
+      if (url.includes('/wfs/')) return { ok: true, json: async () => json };
+      const layer = new URL(url).searchParams.get('LAYERS');
+      return ok(bil(layer === MNS ? mns : new Array(n * n).fill(100)));
+    };
+    const r = await new IgnSource({ fetch }).getObjects(bbox, n, undefined);
+    expect(r.count).toBe(1);
+    expect(r.display[2 * n + 2]).toBe(100); // sol nu sous l'emprise
+    expect(r.walls.position.length).toBeGreaterThan(0);
+    const wfs = calls.find((u) => u.includes('/wfs/'));
+    expect(wfs).toContain('TYPENAMES=BDTOPO_V3%3Abatiment');
+    expect(wfs).toContain('SRSNAME=EPSG%3A2154');
+  });
+
+  test('getObjects : sans sol nu LiDAR ou sans BD TOPO, rien (le carré reste tel quel)', async () => {
+    const n = 5;
+    const bbox = [0, 0, 5, 5];
+    const noMnt = async (url) => (url.includes('/wfs/') ? { ok: true, json: async () => ({ features: [] }) }
+      : new URL(url).searchParams.get('LAYERS') === MNS ? ok(bil(new Array(n * n).fill(1))) : fail(404));
+    expect(await new IgnSource({ fetch: noMnt }).getObjects(bbox, n)).toBe(null);
+    const noWfs = async (url) => (url.includes('/wfs/') ? fail(500) : ok(bil(new Array(n * n).fill(1))));
+    expect(await new IgnSource({ fetch: noWfs }).getObjects(bbox, n)).toBe(null);
+  });
 });
