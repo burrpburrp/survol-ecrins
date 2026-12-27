@@ -31,6 +31,7 @@ L'origine est au centre de la zone, près de la Meije. Les conversions WGS84 ↔
 | `src/ui/` | Affichage tête haute, panneau, commandes, noms des lieux, carte |
 | `src/flight/app.js` | Cœur du vol commun aux sites : assemblage et boucle d'animation (`startFlight(site)`) |
 | `src/sites/` | Un fichier par site (`ecrins.js`, `france.js`) : départ, destinations, noms des lieux |
+| `src/choose/` | Site France : carte de choix du départ (MapLibre), recherche d'un lieu, fiche du point, cap, derniers départs |
 | `sites/<site>/` | Page HTML de chaque site (et `public/` pour ses données) |
 
 ### Carrés de terrain (`src/tiles/`)
@@ -73,6 +74,13 @@ Les services de l'IGN couvrent toute la France. Pour une autre zone :
 3. Choisir le point de départ dans `src/sites/ecrins.js`.
 
 Le site France (`src/sites/france.js`) montre une autre voie : le départ est choisi sur une carte et le vol n'a pas de limite fixe.
+
+### Site France
+
+- **Adresse** (`src/sites/start.js`) : `?lat=…&lon=…&cap=…&h=…&allure=…` lance le vol ; sans départ valide, ou hors de la zone, on arrive sur la carte. `?depuis=lat,lon` rouvre la carte sur un point (bouton « Changer de lieu » ou touche Échap).
+- **Repère** : fixé une fois au chargement, centré sur le départ. Les racines du quadtree forment une grille alignée sur Lambert-93 ; seules les racines proches du planeur sont parcourues.
+- **Carte** (`src/choose/`) : fond Plan IGN ou photo, ombrage du relief LiDAR HD par-dessus pour montrer sa couverture. Un clic pose le point ; la fiche donne le lieu (géocodage inverse), l'altitude du sol et la précision du relief. La flèche orange se fait tourner pour choisir le cap. Les cinq derniers départs restent dans le navigateur.
+- **Zone** : France métropolitaine et Corse, plus 30 km (`src/geo/zone-france.json`, refait par `scripts/zone/fabriquer.py`). Au-delà, le pilote automatique ramène vers la France.
 
 ## Tests
 

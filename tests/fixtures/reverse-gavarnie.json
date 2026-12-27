@@ -1,0 +1,6 @@
+{"type":"FeatureCollection","features":[
+{"type":"Feature","properties":{"name":["Gavarnie"],"toponym":"Gavarnie","category":["lieu-dit habité","zone d'habitation"],"depcode":["65"],"city":["Gavarnie-Gèdre"],"postcode":["65120"],"distance":457}},
+{"type":"Feature","properties":{"name":["Gavarnie-Gèdre"],"toponym":"Gavarnie-Gèdre","category":["administratif","commune"],"depcode":["65"],"postcode":["65120"],"distance":3055}},
+{"type":"Feature","properties":{"name":["CC Pyrénées Vallées des Gaves"],"toponym":"CC Pyrénées Vallées des Gaves","category":["administratif","epci"],"distance":15514}},
+{"type":"Feature","properties":{"name":["Hautes-Pyrénées"],"toponym":"Hautes-Pyrénées","category":["administratif","département"],"distance":48720}},
+{"type":"Feature","properties":{"name":["Occitanie"],"toponym":"Occitanie","category":["administratif","région"],"distance":206046}}]}

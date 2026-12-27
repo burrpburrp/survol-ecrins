@@ -32,5 +32,6 @@ if (route.screen === 'flight') {
   const { startFlight } = await import('../flight/app.js');
   startFlight(franceSite(route.start));
 } else {
-  document.getElementById('choose').hidden = false;
+  const { openMap } = await import('../choose/mapScreen.js');
+  openMap({ depuis: route.depuis, message: route.message, zone });
 }

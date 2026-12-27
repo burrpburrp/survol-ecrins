@@ -8,7 +8,7 @@ Le relief est celui du LiDAR HD de l'IGN, précis au mètre, et le sol est habil
 
 La zone couvre les Écrins, Belledonne, les Grandes Rousses, les Arves, le Briançonnais et le haut Queyras, soit environ 85 × 90 km (de 44,6° à 45,4° N et de 5,8° à 6,85° E).
 
-Le même dépôt produit un second site, **Survol de la France** : on choisit son point de départ sur une carte de France, qui montre où le relief LiDAR HD est disponible, puis on vole sans limite avec les mêmes commandes.
+Le même dépôt produit un second site, **Survol de la France** : on choisit son point de départ sur une carte de France, qui montre où le relief LiDAR HD est disponible, puis on vole sans limite avec les mêmes commandes. On peut chercher un lieu par son nom, choisir le cap en tournant une flèche, la hauteur de départ et l'allure ; Échap ramène à la carte.
 
 ## Ce qu'on peut faire
 
