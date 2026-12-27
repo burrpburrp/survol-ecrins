@@ -37,6 +37,47 @@ describe('au plus 6 requêtes IGN en même temps', () => {
   });
 });
 
+describe('IGN débordé (erreur 429)', () => {
+  test('limitFetch met toutes les requêtes en pause puis renvoie celle refusée, sans la faire échouer', async () => {
+    vi.useFakeTimers();
+    try {
+      const calls = [];
+      let refuse = 1;
+      const net = vi.fn(async (url) => {
+        calls.push([url, Date.now()]);
+        if (url === 'a' && refuse-- > 0) return { ok: false, status: 429, headers: new Headers() };
+        return { ok: true, status: 200 };
+      });
+      const f = limitFetch(net, 4);
+      const pa = f('a');
+      await vi.advanceTimersByTimeAsync(0);
+      const pb = f('b'); // arrive pendant la pause : attend
+      await vi.advanceTimersByTimeAsync(100);
+      expect(calls.map((c) => c[0])).toEqual(['a']);
+      await vi.advanceTimersByTimeAsync(3000);
+      expect((await pa).status).toBe(200);
+      expect((await pb).status).toBe(200);
+      expect(calls.map((c) => c[0]).sort()).toEqual(['a', 'a', 'b']);
+      expect(calls[1][1] - calls[0][1]).toBeGreaterThanOrEqual(1000);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  test('après plusieurs refus de suite, la requête finit par échouer (pas d’attente sans fin)', async () => {
+    vi.useFakeTimers();
+    try {
+      const net = vi.fn(async () => ({ ok: false, status: 429, headers: new Headers() }));
+      const p = limitFetch(net, 4)('a');
+      await vi.advanceTimersByTimeAsync(120000);
+      expect((await p).status).toBe(429);
+      expect(net.mock.calls.length).toBeLessThanOrEqual(6);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
 describe('carré sans aucune donnée (Italie)', () => {
   const N = 4;
   const empty = () => {
