@@ -13,6 +13,8 @@ import { createPanel } from '../ui/panel.js';
 import { makeFoldable } from '../ui/fold.js';
 import { createDebugPanel } from '../ui/debug.js';
 import { loadLabels, pickLabels, createLabelLayer } from '../ui/labels.js';
+import { createWfsLabels } from '../labels/wfsLabels.js';
+import { cachingFetch, limitFetch } from '../tiles/cache.js';
 import { createMinimap, formatKm } from '../ui/minimap.js';
 import { createOverflown } from '../ui/overflown.js';
 import { canTakeOff } from './takeoff.js';
@@ -25,6 +27,7 @@ import { toLatLon } from '../geo/frame.js';
  * @property {'ecrins'|'france'} id
  * @property {string|null} placesUrl   destinations du panneau ; null = pas de destinations
  * @property {string|null} labelsUrl   noms des lieux préparés ; null = aucun
+ * @property {boolean} [labelsWfs]      noms demandés en direct à la BD TOPO de l'IGN, autour du planeur
  * @property {(places: object[]) => {x: number, z: number, y: number|null, heading: number, agl: number, allure?: number}} start
  *           départ dans le repère local. Au décollage : y = max(y, sol + agl) ; y null = exactement sol + agl
  * @property {boolean} autoTakeoff     décollage automatique, sans l'écran d'accueil
@@ -82,7 +85,7 @@ export async function startFlight(site) {
     onAllure: (d) => setAllure(glider, glider.allure + d),
     onView: (name) => { viewName = name; },
     onToggle: (what) => {
-      if (what === 'labels' && !site.labelsUrl) { hud.flash('Noms des lieux : bientôt.', last / 1000); return; }
+      if (what === 'labels' && !site.labelsUrl && !site.labelsWfs) { hud.flash('Noms des lieux : bientôt.', last / 1000); return; }
       if (what === 'immersive') setImmersive(!toggles.immersive);
       else toggles[what] = !toggles[what];
     },
@@ -99,6 +102,8 @@ export async function startFlight(site) {
   // Noms des lieux (touche i) : chargés à part, le vol n'en dépend pas.
   let labels = [];
   if (site.labelsUrl) loadLabels(site.labelsUrl).then((l) => { labels = l; }).catch((e) => console.warn(e));
+  // Site France : noms chargés autour du planeur, seulement quand ils sont affichés (3 requêtes à la fois).
+  const wfsLabels = site.labelsWfs ? createWfsLabels({ fetch: cachingFetch(limitFetch(globalThis.fetch.bind(globalThis), 3)) }) : null;
   const labelLayer = createLabelLayer(document.getElementById('labels'));
   let shownLabels = [];
   let lastLabels = -Infinity;
@@ -225,9 +230,12 @@ export async function startFlight(site) {
     if (toggles.labels) {
       if (now - lastLabels > 200) {
         lastLabels = now;
+        if (wfsLabels) labels = wfsLabels.update(glider.x, glider.z);
         shownLabels = pickLabels(labels, {
           cam: camera.position, project: toScreen, heightAt, width: window.innerWidth, height: window.innerHeight,
         });
+        // Noms BD TOPO : altitude des sommets, cols et refuges lue sur le relief chargé (affinée à mesure).
+        if (wfsLabels) for (const { label: l } of shownLabels) if (l.kind === 'sommet' || l.kind === 'col' || l.kind === 'refuge') l.alt = Math.round(heightAt(l.x, l.z));
       }
       labelLayer.show(shownLabels, toScreen);
     } else if (shownLabels.length) {

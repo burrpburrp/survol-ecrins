@@ -15,6 +15,7 @@ export function franceSite(start) {
     id: 'france',
     placesUrl: null,
     labelsUrl: null,
+    labelsWfs: true, // noms demandés en direct à la BD TOPO (touche i)
     start: () => ({ x: 0, z: 0, y: null, heading: (start.cap * Math.PI) / 180, agl: start.h, allure: start.allure }),
     autoTakeoff: true,
     objects: true,
