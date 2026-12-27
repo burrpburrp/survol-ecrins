@@ -1,6 +1,7 @@
 // Gestionnaire de carrés : choix, chargement poli, cache mémoire, repli sur l'ancêtre prêt.
 import { LruCache, cachingFetch, limitFetch } from './cache.js';
 import { IgnSource, NoDataError } from './sources/ign.js';
+import { FRAME, gridOrigin } from '../geo/frame.js';
 import { selectTiles, tileBounds, tileBboxL93, tileDistance, isBehind } from './quadtree.js';
 
 export const N = 257;
@@ -125,11 +126,11 @@ export class TileManager {
 
   /** Altitude au point (x, z) depuis le carré prêt le plus fin, en interpolation bilinéaire. */
   heightAt(x, z) {
+    const origin = gridOrigin();
     for (let level = MAX_LEVEL; level >= 0; level--) {
-      const size = 131072 / 2 ** level;
-      const ix = Math.floor((x + 65536) / size);
-      const iy = Math.floor((z + 65536) / size);
-      if (ix < 0 || iy < 0 || ix >= 2 ** level || iy >= 2 ** level) return 0;
+      const size = FRAME.grid.size / 2 ** level;
+      const ix = Math.floor((x - origin.x0) / size);
+      const iy = Math.floor((z - origin.z0) / size);
       const t = this.ready.peek(`${level}/${ix}/${iy}`);
       if (!t) continue;
       const step = size / (N - 1);

@@ -1,5 +1,5 @@
 // Arbre de carrés emboîtés sur le carré racine. iy compte vers le sud, comme z.
-import { ROOT } from '../geo/frame.js';
+import { FRAME, gridOrigin } from '../geo/frame.js';
 
 export const SAMPLES = 256; // intervalles par côté ; 257 × 257 échantillons avec la bordure partagée
 
@@ -7,8 +7,28 @@ const key = (level, ix, iy) => `${level}/${ix}/${iy}`;
 
 /** Emprise d'un carré dans le repère local. */
 export function tileBounds({ level, ix, iy }) {
-  const size = ROOT.size / 2 ** level;
-  return { x0: -ROOT.size / 2 + ix * size, z0: -ROOT.size / 2 + iy * size, size };
+  const size = FRAME.grid.size / 2 ** level;
+  const { x0, z0 } = gridOrigin();
+  return { x0: x0 + ix * size, z0: z0 + iy * size, size };
+}
+
+/** Racines dont le carré est à moins de radius du point de vue (à l'horizontale). */
+export function rootsNear(cam, radius = 150000) {
+  const size = FRAME.grid.size;
+  const { x0, z0 } = gridOrigin();
+  const allowed = FRAME.grid.roots;
+  const out = [];
+  for (let iy = Math.floor((cam.z - radius - z0) / size); iy <= Math.floor((cam.z + radius - z0) / size); iy++) {
+    for (let ix = Math.floor((cam.x - radius - x0) / size); ix <= Math.floor((cam.x + radius - x0) / size); ix++) {
+      if (allowed && !allowed.some(([a, b]) => a === ix && b === iy)) continue;
+      const bx = x0 + ix * size;
+      const bz = z0 + iy * size;
+      const dx = Math.max(bx - cam.x, 0, cam.x - (bx + size));
+      const dz = Math.max(bz - cam.z, 0, cam.z - (bz + size));
+      if (Math.hypot(dx, dz) < radius) out.push({ ix, iy });
+    }
+  }
+  return out;
 }
 
 /**
@@ -19,8 +39,8 @@ export function tileBounds({ level, ix, iy }) {
 export function tileBboxL93(tile) {
   const { x0, z0, size } = tileBounds(tile);
   const d = size / SAMPLES / 2;
-  const xmin = ROOT.cx + x0;
-  const ymax = ROOT.cy - z0;
+  const xmin = FRAME.cx + x0;
+  const ymax = FRAME.cy - z0;
   return [xmin - d, ymax - size - d, xmin + size + d, ymax + d];
 }
 
@@ -66,7 +86,7 @@ export function selectTiles(cam, { maxLevel = 9, k = 1.0, kBehind = 0.5, heightR
   const out = [];
   const visit = (level, ix, iy) => {
     const t = { level, ix, iy, key: key(level, ix, iy) };
-    const size = ROOT.size / 2 ** level;
+    const size = FRAME.grid.size / 2 ** level;
     const kk = isBehind(t, cam) ? kBehind : k;
     if (level < maxLevel && tileDistance(t, cam, heightRange?.(t)) < kk * size) {
       for (let j = 0; j < 2; j++) for (let i = 0; i < 2; i++) visit(level + 1, ix * 2 + i, iy * 2 + j);
@@ -74,6 +94,6 @@ export function selectTiles(cam, { maxLevel = 9, k = 1.0, kBehind = 0.5, heightR
       out.push(t);
     }
   };
-  visit(0, 0, 0);
+  for (const { ix, iy } of rootsNear(cam)) visit(0, ix, iy);
   return out;
 }
