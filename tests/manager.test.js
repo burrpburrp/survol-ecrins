@@ -103,6 +103,15 @@ describe('TileManager', () => {
     expect(m.heightAt(0, 0)).toBe(0);
   });
 
+  test('progress : part des carrés voulus déjà prêts, de 0 à 1', async () => {
+    const m = new TileManager({ source: fakeSource({ height: 1000 }), queue: new RequestQueue({ concurrency: 64 }) });
+    const cam = { x: 0, y: 1300, z: 0, ground: 1000, heading: 0 };
+    const first = m.update(cam);
+    expect(first.progress).toBe(0);
+    for (let i = 0; i < 20; i++) { await flush(); m.update(cam); }
+    expect(m.update(cam).progress).toBe(1);
+  });
+
   test('hasGroundAt : faux tant que le carré sous le point n’est pas prêt', async () => {
     const m = new TileManager({ source: fakeSource({ height: 1000 }), queue: new RequestQueue() });
     expect(m.hasGroundAt(0, 0)).toBe(false);

@@ -72,3 +72,5 @@ body.immersive #hud, body.immersive #panel, body.immersive #labels, body.immersi
 body.immersive #help-btn, body.immersive #paused, body.immersive #debug { display: none !important; }
 body.immersive #credits { background: none; opacity: 0.45; font-size: 0.65rem; right: auto; left: 8px; bottom: 4px; }
 #change-place { width: 100%; margin-top: 8px; padding: 6px 10px; border-radius: 6px; color: #fff; font: inherit; }
+#start .load { width: min(420px, 80vw); height: 10px; margin: 14px auto 0; border-radius: 5px; background: rgba(255, 255, 255, 0.18); overflow: hidden; }
+#start .load-bar { width: 0; height: 100%; background: #2f6fd6; transition: width 0.3s; }

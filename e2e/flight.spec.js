@@ -1,6 +1,9 @@
 import { expect, test } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 
+// Le départ attend que le paysage autour soit chargé (jusqu'à 90 s si l'IGN ne répond pas).
+test.describe.configure({ timeout: 180_000 });
+
 const relief = readFileSync(new URL('./fixtures/relief.bil', import.meta.url));
 const ortho = readFileSync(new URL('./fixtures/ortho.jpg', import.meta.url));
 
@@ -29,7 +32,7 @@ test('vol de base avec relief simulé', async ({ page, context }) => {
   await page.goto('/ecrins/?stride=16'); // maillage allégé : le navigateur de test dessine sans carte graphique
   await expect(page.getByText('© IGN — cartes.gouv.fr')).toBeVisible();
 
-  await page.getByRole('button', { name: 'Décoller' }).click();
+  await page.getByRole('button', { name: 'Décoller' }).click({ timeout: 100_000 }); // le départ attend que le paysage soit chargé
   await expect(page.locator('#hud-alt')).toHaveText(/^\d[\d\s ]* m$/);
 
   // Des carrés finissent par arriver.
@@ -50,7 +53,7 @@ test('vol de base avec relief simulé', async ({ page, context }) => {
 test('IGN indisponible : la page reste utilisable', async ({ page, context }) => {
   await fakeIgn(context, { status: 503 });
   await page.goto('/ecrins/?stride=16'); // maillage allégé : le navigateur de test dessine sans carte graphique
-  await page.getByRole('button', { name: 'Décoller' }).click();
+  await page.getByRole('button', { name: 'Décoller' }).click({ timeout: 100_000 }); // le départ attend que le paysage soit chargé
   // Ligne discrète dans le panneau de droite, pas de bandeau au milieu de l'écran.
   await expect(page.locator('#panel-note')).toHaveText(/Relief en partie indisponible/, { timeout: 20_000 });
   await expect(page.locator('#message')).toBeHidden();
@@ -72,7 +75,7 @@ test('?debug&ortho=wmts : panneau de mesure et orthophoto en tuiles WMTS', async
   });
   const errors = collectErrors(page);
   await page.goto('/ecrins/?stride=16&debug&ortho=wmts');
-  await page.getByRole('button', { name: 'Décoller' }).click();
+  await page.getByRole('button', { name: 'Décoller' }).click({ timeout: 100_000 }); // le départ attend que le paysage soit chargé
   await expect(page.locator('#debug')).toContainText('WMTS (grille PM)', { timeout: 10_000 });
   await expect(page.locator('#debug')).toContainText(/Orthophoto, moyenne : \d+ ms/, { timeout: 20_000 });
   expect(urls.some((u) => u.includes('/wmts?') && u.includes('TILEMATRIXSET=PM'))).toBe(true);
@@ -83,7 +86,7 @@ test('phase 1 bis : commandes clavier, allures et vues', async ({ page, context 
   await fakeIgn(context);
   const errors = collectErrors(page);
   await page.goto('/ecrins/?stride=16');
-  await page.getByRole('button', { name: 'Décoller' }).click();
+  await page.getByRole('button', { name: 'Décoller' }).click({ timeout: 100_000 }); // le départ attend que le paysage soit chargé
 
   // Flèche haut : le nez baisse (comme un manche d'avion).
   await page.keyboard.down('ArrowUp');
@@ -111,7 +114,7 @@ test('phase 1 bis : noms des lieux (i), carte (m) et distance', async ({ page, c
   await fakeIgn(context);
   const errors = collectErrors(page);
   await page.goto('/ecrins/?stride=16');
-  await page.getByRole('button', { name: 'Décoller' }).click();
+  await page.getByRole('button', { name: 'Décoller' }).click({ timeout: 100_000 }); // le départ attend que le paysage soit chargé
   await expect.poll(() => page.evaluate(() => window.__sim.labelCount()), { timeout: 10_000 }).toBeGreaterThan(1000);
 
   // Distance à la destination choisie, en permanence.
@@ -136,7 +139,7 @@ test('pause, aide « ? », affichage immersif, plus de grosses flèches', async 
   await fakeIgn(context);
   const errors = collectErrors(page);
   await page.goto('/ecrins/?stride=16');
-  await page.getByRole('button', { name: 'Décoller' }).click();
+  await page.getByRole('button', { name: 'Décoller' }).click({ timeout: 100_000 }); // le départ attend que le paysage soit chargé
   await expect(page.locator('#controls')).toHaveCount(0);
 
   // Barre d'espace : le planeur s'arrête, puis repart.
@@ -173,7 +176,7 @@ test('cadres réductibles : ▴ replie, ▾ rouvre, état gardé', async ({ page
   await fakeIgn(context);
   const errors = collectErrors(page);
   await page.goto('/ecrins/?stride=16');
-  await page.getByRole('button', { name: 'Décoller' }).click();
+  await page.getByRole('button', { name: 'Décoller' }).click({ timeout: 100_000 }); // le départ attend que le paysage soit chargé
 
   await page.getByRole('button', { name: 'Réduire le tableau de bord' }).click();
   await page.getByRole('button', { name: 'Réduire le panneau destination et heure' }).click();
@@ -192,7 +195,7 @@ test('cadres réductibles : ▴ replie, ▾ rouvre, état gardé', async ({ page
 
   // Au retour sur la page, les cadres sont restés repliés.
   await page.reload();
-  await page.getByRole('button', { name: 'Décoller' }).click();
+  await page.getByRole('button', { name: 'Décoller' }).click({ timeout: 100_000 }); // le départ attend que le paysage soit chargé
   await expect(page.locator('#hud-heading')).toBeHidden();
   await page.getByRole('button', { name: 'Agrandir le tableau de bord' }).click();
   await page.getByRole('button', { name: 'Agrandir le panneau destination et heure' }).click();
