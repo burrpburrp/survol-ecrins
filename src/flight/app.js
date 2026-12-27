@@ -170,7 +170,8 @@ export async function startFlight(site) {
   function frame(now) {
     const dt = Math.min((now - last) / 1000, MAX_DT);
     last = now;
-    if (takeoff.disabled && (tiles.readyCount > 0 || now > 10000)) {
+    // Décollage quand le sol sous le départ est connu (ou après 20 s si l'IGN ne répond pas).
+    if (takeoff.disabled && (tiles.hasGroundAt(start.x, start.z) || now > 20000)) {
       readyToFly();
       if (site.autoTakeoff) takeoff.click();
     }

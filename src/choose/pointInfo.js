@@ -10,12 +10,13 @@ const LAYERS = [
   { id: 'ELEVATION.ELEVATIONGRIDCOVERAGE.HIGHRES', quality: 'IGN standard' },
   { id: 'ELEVATION.ELEVATIONGRIDCOVERAGE.SRTM3', quality: 'approximatif (hors de France)' },
 ];
+const TIMEOUT_MS = 8000; // au-delà, la fiche affiche « Point choisi »
 const NEAR_M = 1500; // un lieu-dit ou un sommet plus loin ne nomme plus le point : on garde la commune
 
 export const UNKNOWN_POINT = { name: 'Point choisi', sub: '', ground: null, quality: null };
 
 async function placeName(lat, lon, fetch) {
-  const r = await fetch(`${REVERSE}?lon=${lon.toFixed(5)}&lat=${lat.toFixed(5)}&index=poi&limit=5`);
+  const r = await fetch(`${REVERSE}?lon=${lon.toFixed(5)}&lat=${lat.toFixed(5)}&index=poi&limit=5`, { signal: AbortSignal.timeout(TIMEOUT_MS) });
   if (!r.ok) throw new Error(`géocodage : ${r.status}`);
   const feats = ((await r.json()).features || []).map((f) => f.properties || {});
   const has = (p, c) => (p.category || []).includes(c);
@@ -23,7 +24,7 @@ async function placeName(lat, lon, fetch) {
   const local = feats.find((p) => !has(p, 'administratif') && (p.distance ?? 0) <= NEAR_M);
   const best = local || commune;
   if (!best) return { name: 'Point choisi', sub: '' };
-  const name = best.toponym || best.name?.[0];
+  const name = best.toponym || best.name?.[0] || 'Point choisi';
   const town = commune ? commune.toponym || commune.name?.[0] : best.city?.[0];
   const dep = departmentName((best.depcode || commune?.depcode || [])[0])
     || feats.find((p) => has(p, 'département'))?.toponym || '';
@@ -38,7 +39,7 @@ async function ground(lat, lon, fetch) {
       SERVICE: 'WMS', VERSION: '1.3.0', REQUEST: 'GetMap', LAYERS: layer.id, STYLES: '', CRS: 'EPSG:2154',
       BBOX: bbox, WIDTH: '2', HEIGHT: '2', FORMAT: 'image/x-bil;bits=32',
     });
-    const r = await fetch(`${WMS}?${p}`);
+    const r = await fetch(`${WMS}?${p}`, { signal: AbortSignal.timeout(TIMEOUT_MS) });
     if (!r.ok) throw new Error(`relief : ${r.status}`);
     const v = Array.from(decodeBil(await r.arrayBuffer(), 2) || []).find((x) => !isMissing(x));
     if (v === undefined) continue;

@@ -17,7 +17,7 @@ export function createOverflown({ fetch = globalThis.fetch?.bind(globalThis), mi
       if (last && (nowMs - last.t < minIntervalMs || metres(last, { lat, lon }) < minMoveM)) return;
       last = { lat, lon, t: nowMs };
       busy = true;
-      fetch(`${REVERSE}?lon=${lon.toFixed(5)}&lat=${lat.toFixed(5)}&index=poi&limit=5`)
+      fetch(`${REVERSE}?lon=${lon.toFixed(5)}&lat=${lat.toFixed(5)}&index=poi&limit=5`, { signal: AbortSignal.timeout(8000) })
         .then((r) => (r.ok ? r.json() : null))
         .then((j) => {
           const f = j?.features?.find((x) => (x.properties?.category || []).includes('commune'));

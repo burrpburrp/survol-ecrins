@@ -36,3 +36,10 @@ describe('fiche du point choisi', () => {
     expect(p).toEqual({ name: 'Point choisi', sub: '', ground: null, quality: null });
   });
 });
+
+it('chaque appel de la fiche a un délai maximal', async () => {
+  const fetch = fakeIgn({ SRTM3: 0 });
+  await describePoint(43.2, 3.6, { fetch });
+  expect(fetch.mock.calls.length).toBeGreaterThan(1);
+  for (const c of fetch.mock.calls) expect(c[1]?.signal).toBeInstanceOf(AbortSignal);
+});

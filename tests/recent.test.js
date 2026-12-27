@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { loadRecent, addRecent } from '../src/choose/recent.js';
+import { loadRecent, addRecent, browserStorage } from '../src/choose/recent.js';
 
 const memory = () => { const m = new Map(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)) }; };
 const entry = (name, lat, lon) => ({ name, lat, lon, cap: 0, h: 600, allure: 0 });
@@ -31,5 +31,15 @@ describe('derniers départs', () => {
     expect(loadRecent(broken)).toEqual([]);
     expect(() => addRecent(broken, entry('A', 45, 6))).not.toThrow();
     expect(loadRecent(null)).toEqual([]);
+  });
+});
+
+describe('accès au stockage', () => {
+  it('stockage bloqué par le navigateur → null, sans lever d’erreur', () => {
+    const saved = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+    Object.defineProperty(globalThis, 'localStorage', { configurable: true, get() { throw new Error('SecurityError'); } });
+    try { expect(browserStorage()).toBeNull(); } finally {
+      if (saved) Object.defineProperty(globalThis, 'localStorage', saved); else delete globalThis.localStorage;
+    }
   });
 });

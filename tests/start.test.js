@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, it } from 'vitest';
 import { parseStart, startSearch, franceRoute } from '../src/sites/start.js';
 
 const zone = { containsLatLon: (lat, lon) => lat > 41 && lat < 52 && lon > -6 && lon < 10 };
@@ -34,5 +34,15 @@ describe('franceRoute', () => {
   });
   test('depuis=lat,lon : la carte centrée sur ce point', () => {
     expect(franceRoute('?depuis=45.1,6.2', zone)).toEqual({ screen: 'map', depuis: { lat: 45.1, lon: 6.2 }, message: null });
+  });
+});
+
+describe('adresse abîmée', () => {
+  const zone = { containsLatLon: () => true };
+  it('lat ou lon illisible → carte avec un message', () => {
+    expect(franceRoute('?lat=abc&lon=6', zone)).toEqual({ screen: 'map', depuis: null, message: 'Adresse de départ illisible : choisissez un point sur la carte.' });
+  });
+  it('depuis hors des bornes → ignoré', () => {
+    expect(franceRoute('?depuis=999,999', zone)).toEqual({ screen: 'map', depuis: null, message: null });
   });
 });

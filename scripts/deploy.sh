@@ -32,7 +32,10 @@ main() {
   echo "Version : $(git -C "$site" log -1 --format='%s (%cd)' --date=format:'%d/%m/%Y %H:%M')"
 
   if [ -d "$site/ecrins" ]; then
-    # Deux sites construits : ecrins/ et france/.
+    # Deux sites construits : ecrins/ et france/. Les deux dossiers ne doivent pas s'emboîter,
+    # sinon la copie (qui efface ce qui n'est pas au site) viderait l'autre site.
+    case "${dest%/}/" in "${dest_france%/}/"*) echo "SURVOL_DEST est dans SURVOL_DEST_FRANCE : arrêt." >&2; exit 1 ;; esac
+    case "${dest_france%/}/" in "${dest%/}/"*) echo "SURVOL_DEST_FRANCE est dans SURVOL_DEST : arrêt." >&2; exit 1 ;; esac
     copy_site "$site/ecrins" "$dest"
     copy_site "$site/france" "$dest_france"
     echo "Sites à jour dans $dest et $dest_france."

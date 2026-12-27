@@ -2,6 +2,7 @@
 
 export const HEIGHTS = [150, 600, 1500];
 export const OUT_OF_ZONE = 'Choisissez un point en France ou sur ses côtes.';
+export const BAD_ADDRESS = 'Adresse de départ illisible : choisissez un point sur la carte.';
 
 const num = (v) => (v === null || v.trim() === '' ? NaN : Number(v));
 
@@ -30,7 +31,9 @@ export function franceRoute(search, zone) {
     if (zone.containsLatLon(start.lat, start.lon)) return { screen: 'flight', start };
     return { screen: 'map', depuis: { lat: start.lat, lon: start.lon }, message: OUT_OF_ZONE };
   }
-  const d = (new URLSearchParams(search).get('depuis') || '').split(',').map(num);
-  const depuis = d.length === 2 && d.every(Number.isFinite) ? { lat: d[0], lon: d[1] } : null;
-  return { screen: 'map', depuis, message: null };
+  const p = new URLSearchParams(search);
+  const d = (p.get('depuis') || '').split(',').map(num);
+  const valid = d.length === 2 && d.every(Number.isFinite) && Math.abs(d[0]) <= 90 && Math.abs(d[1]) <= 180;
+  const depuis = valid ? { lat: d[0], lon: d[1] } : null;
+  return { screen: 'map', depuis, message: p.has('lat') || p.has('lon') ? BAD_ADDRESS : null };
 }

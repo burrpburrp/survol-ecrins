@@ -5,6 +5,11 @@ const SAME_M = 1000;
 
 const metres = (a, b) => Math.hypot((a.lat - b.lat) * 111320, (a.lon - b.lon) * 111320 * Math.cos((a.lat * Math.PI) / 180));
 
+/** localStorage, ou null quand le navigateur le refuse (cookies bloqués, mode privé strict). */
+export function browserStorage() {
+  try { return globalThis.localStorage ?? null; } catch { return null; }
+}
+
 /** Liste des derniers départs, le plus récent d'abord ; [] si le stockage manque ou est illisible. */
 export function loadRecent(storage) {
   try {

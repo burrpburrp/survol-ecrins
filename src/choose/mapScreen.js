@@ -5,7 +5,7 @@ import './choose.css';
 import { searchPlaces } from './search.js';
 import { describePoint } from './pointInfo.js';
 import { headingFromPointer, capName } from './heading.js';
-import { loadRecent, addRecent } from './recent.js';
+import { loadRecent, addRecent, browserStorage } from './recent.js';
 import { startSearch, HEIGHTS, OUT_OF_ZONE } from '../sites/start.js';
 
 const ALLURES = ['Flânerie', 'Promenade', 'Voyage'];
@@ -52,7 +52,7 @@ const TEMPLATE = `
   <footer class="ch-credits">© IGN — cartes.gouv.fr</footer>`;
 
 /** Ouvre la carte de choix du départ. depuis : point à montrer (retour de vol), message : avertissement. */
-export function openMap({ depuis = null, message = null, zone, storage = globalThis.localStorage }) {
+export function openMap({ depuis = null, message = null, zone, storage = browserStorage() }) {
   const root = document.getElementById('choose');
   root.innerHTML = TEMPLATE;
   root.hidden = false;

@@ -37,3 +37,9 @@ describe('lieu survolé', () => {
     expect(o.name()).toBe('A');
   });
 });
+
+test('lieu survolé : un service qui ne répond pas est abandonné', () => {
+  const fetch = vi.fn(() => new Promise(() => {}));
+  createOverflown({ fetch }).update(45, 6, 0);
+  expect(fetch.mock.calls[0][1]?.signal).toBeInstanceOf(AbortSignal);
+});

@@ -23,7 +23,8 @@ function orthoBbox(tile) {
  * lointain ; un carré derrière le planeur compte trois fois plus loin. Niveau 0 en tête.
  */
 export function tilePriority(t, view) {
-  if (t.level === 0) return -1;
+  // Racines d'abord, la plus proche en premier (celle sous le planeur donne le sol au décollage).
+  if (t.level === 0) return -1 + Math.min(tileDistance(t, view), 9e6) / 1e7;
   const d = tileDistance(t, view) * (isBehind(t, view) ? 3 : 1);
   return t.level * 1e6 + Math.min(d, 999999);
 }
@@ -138,6 +139,11 @@ export class TileManager {
   /** Couches de relief qui ont servi pour le carré le plus fin sous le point ([] si aucun). */
   layersAt(x, z) {
     return this.#finestAt(x, z)?.layers ?? [];
+  }
+
+  /** Vrai dès qu'un carré prêt couvre le point : son altitude est alors connue. */
+  hasGroundAt(x, z) {
+    return this.#finestAt(x, z) !== null;
   }
 
   /** Altitude au point (x, z) depuis le carré prêt le plus fin, en interpolation bilinéaire. */

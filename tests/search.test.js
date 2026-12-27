@@ -25,3 +25,9 @@ describe('recherche de lieux', () => {
     await expect(searchPlaces('gavarn', { fetch: vi.fn(async () => { throw new TypeError('réseau'); }) })).rejects.toThrow();
   });
 });
+
+it('la recherche abandonne un service qui ne répond pas', async () => {
+  const fetch = ok(sample);
+  await searchPlaces('gavarn', { fetch });
+  expect(fetch.mock.calls[0][1]?.signal).toBeInstanceOf(AbortSignal);
+});
