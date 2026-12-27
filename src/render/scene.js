@@ -1,13 +1,56 @@
 // Scène : carrés de terrain synchronisés avec le gestionnaire, ciel, couleurs du soleil.
 import * as THREE from 'three';
 import { buildTileGeometry } from './terrainMesh.js';
-import { createTerrainMaterial, orthoTexture, sharedUniforms, wallMaterial } from './terrainMaterial.js';
+import { createTerrainMaterial, orthoTexture, sharedUniforms, wallMaterial, treeMaterial, trunkMaterial } from './terrainMaterial.js';
+import { crownRadius, crownHeight } from '../objects/buildings.js';
 import { createSky, skyUniforms } from './sky.js';
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const lerp = (a, b, t) => a + (b - a) * t;
 const mixV = (a, b, t) => a.map((x, i) => lerp(x, b[i], t));
 function dropArray() { this.array = null; }
+
+// Géométries communes à tous les arbres : couronne simple (80 triangles) et tronc.
+let crownGeo = null;
+let trunkGeo = null;
+const m4 = new THREE.Matrix4();
+const qId = new THREE.Quaternion();
+const vPos = new THREE.Vector3();
+const vScale = new THREE.Vector3();
+
+/** Arbres du carré : une couronne et un tronc par cime (x, sol, z, hauteur). */
+function addTrees(mesh, tile, visible) {
+  const t = tile.objects.trees;
+  const count = t?.length ? t.length / 4 : 0;
+  if (!count) return;
+  crownGeo ??= new THREE.IcosahedronGeometry(1, 1);
+  trunkGeo ??= new THREE.CylinderGeometry(0.15, 0.22, 1, 6).translate(0, 0.5, 0);
+  const crowns = new THREE.InstancedMesh(crownGeo, treeMaterial(mesh.material), count);
+  const stems = new THREE.InstancedMesh(trunkGeo, trunkMaterial(), count);
+  const uv = new Float32Array(count * 2);
+  const size = tile.bounds.size;
+  for (let k = 0; k < count; k++) {
+    const [x, g, z, h] = t.subarray(k * 4, k * 4 + 4);
+    const r = crownRadius(h), ch = crownHeight(h);
+    m4.compose(vPos.set(x, g + h - ch * 0.9, z), qId, vScale.set(r, ch, r));
+    crowns.setMatrixAt(k, m4);
+    m4.compose(vPos.set(x, g - 0.3, z), qId, vScale.set(1, Math.max(0.5, h - ch * 1.5), 1));
+    stems.setMatrixAt(k, m4);
+    uv[k * 2] = x / size;
+    uv[k * 2 + 1] = z / size;
+  }
+  crowns.geometry = crownGeo.clone(); // l'attribut aUv est propre au carré
+  crowns.geometry.setAttribute('aUv', new THREE.InstancedBufferAttribute(uv, 2));
+  for (const m of [crowns, stems]) {
+    m.position.set(tile.bounds.x0, 0, tile.bounds.z0);
+    m.userData.tree = true;
+    m.visible = visible;
+    m.computeBoundingSphere();
+    mesh.add(m);
+  }
+  stems.userData.sharedGeometry = true;
+  crowns.userData.ownMaterial = true;
+}
 
 /** Bâtiments du carré : toits drapés de la même photo que le terrain, murs colorés. */
 function addBuildings(mesh, tile) {
@@ -40,6 +83,20 @@ export class SceneRenderer {
     this.scene.add(createSky());
     this.meshes = new Map(); // clé du carré → maillage
     this.anisotropy = this.renderer.capabilities.getMaxAnisotropy();
+    this.treesVisible = true;
+  }
+
+  /** Affiche ou masque les arbres en volume (coupés si l'affichage devient trop lent). */
+  setTreesVisible(on) {
+    this.treesVisible = on;
+    for (const mesh of this.meshes.values()) for (const c of mesh.children) if (c.userData.tree) c.visible = on;
+  }
+
+  /** Nombre d'arbres en volume affichés. */
+  get treeCount() {
+    let n = 0;
+    for (const mesh of this.meshes.values()) for (const c of mesh.children) if (c.userData.tree && c.geometry !== trunkGeo) n += c.count;
+    return n;
   }
 
   resize(w, h) {
@@ -64,7 +121,7 @@ export class SceneRenderer {
       for (const name of ['position', 'normal', 'uv']) geometry.getAttribute(name).onUpload(dropArray);
       const mesh = new THREE.Mesh(geometry, createTerrainMaterial(tex));
       mesh.userData.texture = tex;
-      if (t.objects) addBuildings(mesh, t);
+      if (t.objects) { addBuildings(mesh, t); addTrees(mesh, t, this.treesVisible); }
       this.scene.add(mesh);
       this.meshes.set(t.key, mesh);
     }
@@ -72,7 +129,10 @@ export class SceneRenderer {
     for (const [key, mesh] of this.meshes) {
       if (keep.has(key)) continue;
       this.scene.remove(mesh);
-      for (const child of mesh.children) child.geometry.dispose(); // matériaux partagés
+      for (const child of mesh.children) {
+        if (!child.userData.sharedGeometry) child.geometry.dispose();
+        if (child.userData.ownMaterial) child.material.dispose();
+      }
       mesh.geometry.dispose();
       mesh.material.dispose();
       mesh.userData.texture?.dispose();

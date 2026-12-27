@@ -21,13 +21,23 @@ const { readFileSync } = await import('node:fs');
 const relief = readFileSync(new URL('./fixtures/relief.bil', import.meta.url));
 const ortho = readFileSync(new URL('./fixtures/ortho.jpg', import.meta.url));
 const cors = { 'access-control-allow-origin': '*' };
+// Surface (MNS) = relief + un arbre de 12 m dans un coin de chaque carré : de quoi en planter un.
+const surface = (() => {
+  const b = Buffer.from(relief);
+  const n = Math.round(Math.sqrt(b.length / 4));
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+    const d = Math.hypot(i - 60, j - 60);
+    if (d <= 3) b.writeFloatLE(b.readFloatLE((j * n + i) * 4) + 12 * (1 - 0.6 * (d / 3) ** 2), (j * n + i) * 4);
+  }
+  return b;
+})();
 
 /** Faux IGN : relief, orthophoto, géocodage vide. */
 async function fakeIgn(context) {
   await context.route(/data\.geopf\.fr/, (route) => {
     const url = decodeURIComponent(route.request().url());
     if (/geocodage/.test(url)) return route.fulfill({ status: 200, body: '{"features":[]}', contentType: 'application/json', headers: cors });
-    if (/x-bil/.test(url)) return route.fulfill({ status: 200, body: relief, contentType: 'image/x-bil;bits=32', headers: cors });
+    if (/x-bil/.test(url)) return route.fulfill({ status: 200, body: /_MNS_/.test(url) ? surface : relief, contentType: 'image/x-bil;bits=32', headers: cors });
     if (/wfs/.test(url)) {
       // Un bâtiment de 20 m au centre de chaque carré demandé.
       const [x0, y0, x1, y1] = url.match(/BBOX=([^&]+)/)[1].split(',').map(Number);
@@ -54,13 +64,15 @@ test('France : vol depuis l’adresse, sans destinations', async ({ page, contex
   expect(errors).toEqual([]);
 });
 
-test('France : bâtiments en volume près du planeur en vol bas, coupés par ?objets=0', async ({ page, context }) => {
+test('France : bâtiments et arbres en volume près du planeur en vol bas, coupés par ?objets=0', async ({ page, context }) => {
   await fakeIgn(context);
   const errors = collectErrors(page);
   const built = () => page.evaluate(() => [...window.__sim.tiles.ready.values()].filter((t) => t.objects?.count > 0).length);
   await page.goto('/france/?lat=45&lon=6.3&cap=90&h=150&stride=16');
   await expect(page.locator('#start')).toBeHidden({ timeout: 100_000 });
   await expect.poll(built, { timeout: 60_000 }).toBeGreaterThan(0);
+  await expect.poll(() => page.evaluate(() => window.__sim.treeCount()), { timeout: 60_000 }).toBeGreaterThan(0);
+  expect(await page.evaluate(() => window.__sim.treesVisible())).toBe(true);
   await page.goto('/france/?lat=45&lon=6.3&cap=90&h=150&stride=16&objets=0');
   await expect(page.locator('#start')).toBeHidden({ timeout: 100_000 });
   expect(await built()).toBe(0);
