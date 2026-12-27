@@ -33,24 +33,50 @@ export class LruCache {
 }
 
 export const CACHE_NAME = 'ign-v1';
+export const CACHE_ORTHO = 'ign-ortho-v1';
 const isElevationUrl = (url) => /FORMAT=image%2Fx-bil/i.test(url);
+// Orthophotos de l'IGN : WMS-R (FORMAT encodé) ou tuiles WMTS (FORMAT en clair).
+const isOrthoUrl = (url) => /data\.geopf\.fr/.test(url) && /FORMAT=image(%2F|\/)(jpeg|png)/i.test(url);
 
 /**
- * Enveloppe fetch : les réponses de relief valides sont gardées dans le Cache API,
- * sous l'URL de la requête, pour qu'une seconde visite soit presque instantanée.
+ * Enveloppe fetch : les réponses valides de relief (Cache API « ign-v1 ») et d'orthophoto
+ * (« ign-ortho-v1 », au plus maxOrtho entrées, les plus anciennes effacées d'abord) sont gardées
+ * sous l'URL de la requête, pour qu'un second passage soit presque instantané.
  */
-export function cachingFetch(fetchFn, { caches = globalThis.caches } = {}) {
-  let opening = null;
-  const open = () => (opening ??= caches.open(CACHE_NAME).catch(() => null));
+export function cachingFetch(fetchFn, { caches = globalThis.caches, maxOrtho = 3000 } = {}) {
+  const opening = new Map();
+  const open = (name) => {
+    if (!opening.has(name)) opening.set(name, caches.open(name).catch(() => null));
+    return opening.get(name);
+  };
+  let orthoCount = null; // lu une fois, puis suivi en mémoire
+
+  const trimOrtho = async (cache) => {
+    if (orthoCount === null) orthoCount = (await cache.keys()).length;
+    else orthoCount++;
+    if (orthoCount <= maxOrtho) return;
+    const keys = await cache.keys();
+    const excess = keys.length - maxOrtho;
+    for (let i = 0; i < excess; i++) await cache.delete(keys[i]).catch(() => {});
+    orthoCount = Math.min(keys.length, maxOrtho);
+  };
+
   return async (url, opts) => {
-    if (!caches || !isElevationUrl(url)) return fetchFn(url, opts);
-    const cache = await open();
+    const kind = !caches ? null : isElevationUrl(url) ? 'elev' : isOrthoUrl(url) ? 'ortho' : null;
+    if (!kind) return fetchFn(url, opts);
+    const cache = await open(kind === 'elev' ? CACHE_NAME : CACHE_ORTHO);
     const hit = cache && (await cache.match(url).catch(() => undefined));
     if (hit) return hit;
     const res = await fetchFn(url, opts);
     const type = res.headers?.get?.('content-type') || '';
-    if (cache && res.ok && type.startsWith('image/x-bil')) {
+    if (!cache || !res.ok) return res;
+    if (kind === 'elev' && type.startsWith('image/x-bil')) {
       await cache.put(url, res.clone()).catch(() => {});
+    } else if (kind === 'ortho' && type.startsWith('image/')) {
+      try {
+        await cache.put(url, res.clone());
+        await trimOrtho(cache);
+      } catch { /* quota plein ou cache indisponible : on s'en passe */ }
     }
     return res;
   };

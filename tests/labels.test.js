@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { loadLabels, pickLabels, isVisibleFrom, labelText } from '../src/ui/labels.js';
 
-const json = JSON.parse(readFileSync(new URL('../public/data/labels.json', import.meta.url), 'utf8'));
+const json = JSON.parse(readFileSync(new URL('../sites/ecrins/public/data/labels.json', import.meta.url), 'utf8'));
 const fakeFetch = async () => ({ ok: true, json: async () => json });
 
 // Caméra simple regardant vers le nord (−z), écran 1000 × 600, champ ±45°.

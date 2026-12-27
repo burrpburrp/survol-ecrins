@@ -8,6 +8,8 @@ Le relief est celui du LiDAR HD de l'IGN, précis au mètre, et le sol est habil
 
 La zone couvre les Écrins, Belledonne, les Grandes Rousses, les Arves, le Briançonnais et le haut Queyras, soit environ 85 × 90 km (de 44,6° à 45,4° N et de 5,8° à 6,85° E).
 
+Le même dépôt produit un second site, **Survol de la France** : on choisit son point de départ sur une carte de France, qui montre où le relief LiDAR HD est disponible, puis on vole sans limite avec les mêmes commandes. On peut chercher un lieu par son nom, choisir le cap en tournant une flèche, la hauteur de départ et l'allure ; Échap ramène à la carte.
+
 ## Ce qu'on peut faire
 
 - **Voler sans risque de s'écraser.** Le planeur ne perd pas d'altitude tout seul, revient à plat quand on lâche les commandes et remonte de lui-même devant le relief. On peut descendre au fond des vallées, jusqu'à 50 m du sol.
@@ -41,7 +43,7 @@ Le site est **entièrement statique** : un fichier HTML, du JavaScript et deux p
 - **Relief** : le terrain est découpé en carrés emboîtés, de 131 km de côté pour le plus grand à 256 m pour le plus fin. Plus un carré est proche, plus il est détaillé. Chaque carré est une grille de 257 × 257 altitudes demandée au service WMS-R de l'IGN (modèle LiDAR HD, avec repli sur le RGE ALTI).
 - **Image du sol** : une orthophoto de 512 × 512 pixels par carré, dans la même projection (Lambert-93), donc parfaitement calée sur le relief.
 - **Moteur** : [Three.js](https://threejs.org). Les requêtes passent par un Web Worker et le cache du navigateur, donc un lieu déjà survolé se recharge instantanément.
-- **Noms des lieux** : `public/data/labels.json`, préparé une fois pour toutes à partir d'OpenStreetMap (voir plus bas).
+- **Noms des lieux** : `sites/ecrins/public/data/labels.json`, préparé une fois pour toutes à partir d'OpenStreetMap (voir plus bas).
 
 Le détail technique est dans [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
@@ -57,10 +59,11 @@ Il faut Node 20 ou plus récent.
 
 ```bash
 npm ci
-npm run dev        # site local sur http://localhost:5173
-npm test           # tests unitaires (Vitest)
-npm run test:e2e   # scénarios dans un vrai navigateur (Playwright)
-npm run build      # site final dans dist/
+npm run dev         # site des Écrins en local sur http://localhost:5173
+npm run dev:france  # site France en local
+npm test            # tests unitaires (Vitest)
+npm run test:e2e    # scénarios dans un vrai navigateur (Playwright)
+npm run build       # les deux sites dans dist/ecrins et dist/france
 ```
 
 Quelques réglages par l'adresse, utiles pour tester :

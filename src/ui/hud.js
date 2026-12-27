@@ -8,15 +8,24 @@ export function headingName(rad) {
   return `${POINTS[Math.round(deg / 45) % 8]} (${fmt(deg) === '360' ? '0' : fmt(deg)}°)`;
 }
 
+/** Qualité du relief d'après les couches qui ont servi. */
+export function reliefQuality(layers) {
+  if (layers.includes('MNS') || layers.includes('MNT')) return 'LiDAR HD';
+  if (layers.includes('RGE ALTI')) return 'IGN standard';
+  return 'approximatif';
+}
+
 export function createHud() {
   const el = {
     alt: $('hud-alt'), speed: $('hud-speed'), heading: $('hud-heading'), place: $('hud-place'),
     ap: $('hud-autopilot'), loading: $('hud-loading'), message: $('message'),
     allure: $('hud-allure'), view: $('hud-view'), target: $('hud-target'), note: $('panel-note'),
+    relief: $('hud-relief'),
   };
   let messageUntil = 0;
   return {
-    update({ glider, near, autopilot, loading, reliefDown, now, allureName, viewName, target }) {
+    update({ glider, near, autopilot, loading, reliefDown, now, allureName, viewName, target, relief }) {
+      if (el.relief && relief) el.relief.textContent = relief;
       el.target.textContent = target ? `${target.place.name} : ${target.distanceText}` : '—';
       el.allure.textContent = allureName;
       el.view.textContent = `Vue : ${viewName}`;

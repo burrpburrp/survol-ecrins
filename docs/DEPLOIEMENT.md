@@ -20,13 +20,13 @@ npm ci
 npm run build
 ```
 
-Le site prêt à servir est dans `dist/` : `index.html`, un dossier `assets/` et un dossier `data/`. C'est tout ce qu'il faut copier.
+Les deux sites prêts à servir sont dans `dist/` : `dist/ecrins/` (`index.html`, `assets/`, `data/`) et `dist/france/` (`index.html`, `assets/`). Chacun est autonome : copiez l'un, l'autre ou les deux, chacun dans son dossier.
 
 ## Trois façons de publier
 
-### 1. Copier `dist/` sur n'importe quel hébergement
+### 1. Copier `dist/ecrins/` ou `dist/france/` sur n'importe quel hébergement
 
-Envoyez le contenu de `dist/` dans le dossier public de votre site, par FTP, SFTP, `rsync` ou le gestionnaire de fichiers de votre hébergeur. À refaire après chaque `npm run build`.
+Envoyez le contenu du dossier du site dans le dossier public de votre site, par FTP, SFTP, `rsync` ou le gestionnaire de fichiers de votre hébergeur. À refaire après chaque `npm run build`.
 
 ### 2. GitHub Pages
 
@@ -34,7 +34,7 @@ Pour une copie (fork) de ce dépôt sur GitHub :
 
 1. Dans l'onglet **Actions**, autoriser les workflows (GitHub les désactive sur une copie), puis faire un premier envoi sur `main` : la branche `site` est créée.
 2. Dans **Settings → Pages**, choisir comme source la branche `site`, dossier `/ (root)`.
-3. Le site est alors à l'adresse `https://VOTRE-COMPTE.github.io/survol-ecrins/`.
+3. Les sites sont alors aux adresses `https://VOTRE-COMPTE.github.io/survol-ecrins/ecrins/` et `…/france/`.
 
 La branche `site` est mise à jour automatiquement (voir ci-dessous).
 
@@ -64,14 +64,15 @@ git clone https://github.com/VOTRE-COMPTE/survol-ecrins ~/survol-ecrins-src
 **Mise en ligne :**
 
 ```bash
-SURVOL_DEST=~/chemin/du/site ~/survol-ecrins-src/scripts/deploy.sh
+SURVOL_DEST=~/chemin/ecrins SURVOL_DEST_FRANCE=~/chemin/france ~/survol-ecrins-src/scripts/deploy.sh
 ```
 
 Réglages possibles, par variables d'environnement :
 
 | Variable | Rôle | Par défaut |
 |---|---|---|
-| `SURVOL_DEST` | Dossier public du site, servi par le serveur web | `~/www/survol-ecrins` |
+| `SURVOL_DEST` | Dossier public du site des Écrins, servi par le serveur web | `~/www/survol-ecrins` |
+| `SURVOL_DEST_FRANCE` | Dossier public du site France | `~/www/survol-france` |
 | `SURVOL_SITE` | Copie locale de la branche `site` | `~/survol-ecrins-site` |
 | `SURVOL_REPO` | Dépôt d'où vient la branche `site` | le dépôt cloné dans `~/survol-ecrins-src` |
 
@@ -79,7 +80,8 @@ Le script :
 
 - met d'abord à jour sa propre copie de `main`, pour avoir la dernière version du script ;
 - copie avec `rsync` s'il est installé, sinon avec `tar` ;
-- ne touche à rien en dehors de `SURVOL_DEST`, et n'efface jamais un sous-dossier `data/` déjà présent sur le serveur.
+- accepte aussi une branche `site` à l'ancienne, avec un seul site à la racine (copié dans `SURVOL_DEST`) ;
+- ne touche à rien en dehors de `SURVOL_DEST` et `SURVOL_DEST_FRANCE`, et n'efface jamais un sous-dossier `data/` déjà présent sur le serveur.
 
 **Mise en ligne automatique :** mettez la même commande dans une tâche planifiée (`cron`, ou l'équivalent de votre hébergeur), par exemple toutes les heures. Sans changement, elle ne fait rien de visible.
 

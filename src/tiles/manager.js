@@ -1,12 +1,12 @@
 // Gestionnaire de carrés : choix, chargement poli, cache mémoire, repli sur l'ancêtre prêt.
 import { LruCache, cachingFetch, limitFetch } from './cache.js';
 import { IgnSource, NoDataError } from './sources/ign.js';
-import { selectTiles, tileBounds, tileBboxL93, tileDistance } from './quadtree.js';
+import { FRAME, gridOrigin } from '../geo/frame.js';
+import { selectTiles, tileBounds, tileBboxL93, tileDistance, isBehind } from './quadtree.js';
 
 export const N = 257;
 export const ORTHO_PX = 512;
 const MAX_LEVEL = 9;
-const ROOT_KEY = '0/0/0';
 
 const parse = (key) => { const [level, ix, iy] = key.split('/').map(Number); return { level, ix, iy, key }; };
 const parentKey = (t) => `${t.level - 1}/${t.ix >> 1}/${t.iy >> 1}`;
@@ -16,6 +16,17 @@ function orthoBbox(tile) {
   const b = tileBboxL93(tile);
   const d = tileBounds(tile).size / 256 / 2;
   return [b[0] + d, b[1] + d, b[2] - d, b[3] - d];
+}
+
+/**
+ * Priorité de chargement (la plus basse d'abord) : grossier d'abord, puis du plus proche au plus
+ * lointain ; un carré derrière le planeur compte trois fois plus loin. Niveau 0 en tête.
+ */
+export function tilePriority(t, view) {
+  // Racines d'abord, la plus proche en premier (celle sous le planeur donne le sol au décollage).
+  if (t.level === 0) return -1 + Math.min(tileDistance(t, view), 9e6) / 1e7;
+  const d = tileDistance(t, view) * (isBehind(t, view) ? 3 : 1);
+  return t.level * 1e6 + Math.min(d, 999999);
 }
 
 export class TileManager {
@@ -60,10 +71,7 @@ export class TileManager {
     const desired = selectTiles(view, { maxLevel: MAX_LEVEL, heightRange: this.#range });
     const wanted = this.wantedKeys(view);
     // Grossier d'abord (pour boucher vite), puis du plus proche au plus lointain ; la racine en tête.
-    const priority = (key) => {
-      const t = parse(key);
-      return key === ROOT_KEY ? -1 : t.level * 1e6 + Math.min(tileDistance(t, view), 999999);
-    };
+    const priority = (key) => tilePriority(parse(key), view);
     const wantedSet = new Set(wanted);
     this.queue.reprioritize((qk) => (wantedSet.has(qk.slice(5)) ? priority(qk.slice(5)) : null));
     for (const k of wanted) this.ready.get(k); // les carrés voulus restent les plus récents du cache
@@ -117,28 +125,43 @@ export class TileManager {
     );
   }
 
+  /** Carré prêt le plus fin sous le point (x, z), ou null. */
+  #finestAt(x, z) {
+    const origin = gridOrigin();
+    for (let level = MAX_LEVEL; level >= 0; level--) {
+      const size = FRAME.grid.size / 2 ** level;
+      const t = this.ready.peek(`${level}/${Math.floor((x - origin.x0) / size)}/${Math.floor((z - origin.z0) / size)}`);
+      if (t) return t;
+    }
+    return null;
+  }
+
+  /** Couches de relief qui ont servi pour le carré le plus fin sous le point ([] si aucun). */
+  layersAt(x, z) {
+    return this.#finestAt(x, z)?.layers ?? [];
+  }
+
+  /** Vrai dès qu'un carré prêt couvre le point : son altitude est alors connue. */
+  hasGroundAt(x, z) {
+    return this.#finestAt(x, z) !== null;
+  }
+
   /** Altitude au point (x, z) depuis le carré prêt le plus fin, en interpolation bilinéaire. */
   heightAt(x, z) {
-    for (let level = MAX_LEVEL; level >= 0; level--) {
-      const size = 131072 / 2 ** level;
-      const ix = Math.floor((x + 65536) / size);
-      const iy = Math.floor((z + 65536) / size);
-      if (ix < 0 || iy < 0 || ix >= 2 ** level || iy >= 2 ** level) return 0;
-      const t = this.ready.peek(`${level}/${ix}/${iy}`);
-      if (!t) continue;
-      const step = size / (N - 1);
-      const fx = (x - t.bounds.x0) / step;
-      const fz = (z - t.bounds.z0) / step;
-      const i = Math.min(Math.floor(fx), N - 2);
-      const j = Math.min(Math.floor(fz), N - 2);
-      const u = fx - i;
-      const v = fz - j;
-      const h = t.heights;
-      const a = h[j * N + i], b = h[j * N + i + 1], c = h[(j + 1) * N + i], d = h[(j + 1) * N + i + 1];
-      return (a * (1 - u) + b * u) * (1 - v) + (c * (1 - u) + d * u) * v;
-    }
-    return 0;
+    const t = this.#finestAt(x, z);
+    if (!t) return 0;
+    const step = t.bounds.size / (N - 1);
+    const fx = (x - t.bounds.x0) / step;
+    const fz = (z - t.bounds.z0) / step;
+    const i = Math.min(Math.floor(fx), N - 2);
+    const j = Math.min(Math.floor(fz), N - 2);
+    const u = fx - i;
+    const v = fz - j;
+    const h = t.heights;
+    const a = h[j * N + i], b = h[j * N + i + 1], c = h[(j + 1) * N + i], d = h[(j + 1) * N + i + 1];
+    return (a * (1 - u) + b * u) * (1 - v) + (c * (1 - u) + d * u) * v;
   }
+
 }
 
 /** Source passant par un Web Worker ; même interface que IgnSource. */

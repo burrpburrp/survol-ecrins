@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { TileManager } from '../src/tiles/manager.js';
+import { TileManager, tilePriority } from '../src/tiles/manager.js';
 import { RequestQueue } from '../src/tiles/queue.js';
 import { selectTiles } from '../src/tiles/quadtree.js';
 
@@ -103,6 +103,15 @@ describe('TileManager', () => {
     expect(m.heightAt(0, 0)).toBe(0);
   });
 
+  test('hasGroundAt : faux tant que le carré sous le point n’est pas prêt', async () => {
+    const m = new TileManager({ source: fakeSource({ height: 1000 }), queue: new RequestQueue() });
+    expect(m.hasGroundAt(0, 0)).toBe(false);
+    m.update({ x: 0, y: 1e6, z: 0, ground: 0 });
+    await flush();
+    expect(m.hasGroundAt(0, 0)).toBe(true);
+    expect(m.hasGroundAt(500000, 0)).toBe(false); // hors de la racine chargée
+  });
+
   test('le nombre de carrés en mémoire ne dépasse jamais maxTiles', async () => {
     const evicted = [];
     const m = new TileManager({
@@ -115,5 +124,23 @@ describe('TileManager', () => {
       expect(m.readyCount).toBeLessThanOrEqual(40);
     }
     expect(evicted.length).toBeGreaterThan(0);
+  }, 20_000); // 2,5 s seul, jusqu'à 5 s quand toute la suite tourne en parallèle
+});
+
+describe('tilePriority', () => {
+  test('un carré devant passe avant un carré derrière à distance égale', () => {
+    const view = { x: 0, y: 3000, z: 0, ground: 0, heading: 0 };
+    const north = { level: 8, ix: 128, iy: 100, key: '8/128/100' };
+    const south = { level: 8, ix: 128, iy: 155, key: '8/128/155' };
+    expect(tilePriority(north, view)).toBeLessThan(tilePriority(south, view));
+  });
+  test('les carrés de niveau 0 passent toujours en premier, le plus proche d’abord', () => {
+    const view = { x: 0, y: 0, z: 0 };
+    const here = tilePriority({ level: 0, ix: 0, iy: 0, key: '0/0/0' }, view);
+    const next = tilePriority({ level: 0, ix: 1, iy: 0, key: '0/1/0' }, view);
+    expect(here).toBeLessThan(0);
+    expect(next).toBeLessThan(0);
+    expect(here).toBeLessThan(next);
+    expect(next).toBeLessThan(tilePriority({ level: 1, ix: 0, iy: 0, key: '1/0/0' }, view));
   });
 });

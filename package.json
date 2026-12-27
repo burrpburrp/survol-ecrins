@@ -6,9 +6,10 @@
   "description": "Simulateur de vol en planeur au-dessus des Écrins, dans le navigateur, avec le relief LiDAR HD et les orthophotos de l'IGN",
   "type": "module",
   "scripts": {
-    "dev": "vite",
-    "build": "vite build",
-    "preview": "vite preview",
+    "dev": "vite --mode ecrins",
+    "dev:france": "vite --mode france",
+    "build": "vite build --mode ecrins && vite build --mode france",
+    "preview": "vite preview --outDir dist",
     "test": "vitest run",
     "test:e2e": "playwright test"
   },
@@ -18,6 +19,7 @@
     "vitest": "2.1.8"
   },
   "dependencies": {
+    "maplibre-gl": "^5.24.2",
     "three": "0.170.0"
   }
 }

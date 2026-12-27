@@ -10,7 +10,7 @@
         location.replace(location.pathname + '/' + location.search + location.hash);
       }
     </script>
-    <link rel="stylesheet" href="./src/ui/style.css" />
+    <link rel="stylesheet" href="../../src/ui/style.css" />
   </head>
   <body>
     <canvas id="view"></canvas>
@@ -27,6 +27,7 @@
           <dt>Cap</dt><dd id="hud-heading">—</dd>
           <dt>Près de</dt><dd id="hud-place">—</dd>
           <dt>Vers</dt><dd id="hud-target">—</dd>
+          <dt>Relief</dt><dd id="hud-relief">—</dd>
         </dl>
         <div id="hud-autopilot" hidden></div>
         <div id="hud-view">Vue : devant</div>
@@ -89,6 +90,6 @@
       <button id="takeoff" type="button">Décoller</button>
     </div>
 
-    <script type="module" src="./src/main.js"></script>
+    <script type="module" src="../../src/sites/ecrins.js"></script>
   </body>
 </html>

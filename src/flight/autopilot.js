@@ -1,5 +1,6 @@
 // Pilote automatique : cap vers un lieu, puis tour autour en le gardant à droite.
-import { inZone, toLocal } from '../geo/frame.js';
+import { toLocal } from '../geo/frame.js';
+import { createEcrinsZone } from '../geo/zone.js';
 import { setAllure, MAX_BANK, MAX_PITCH } from './glider.js';
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -13,6 +14,8 @@ export const wrapAngle = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
 /** Centre de la zone de vol, cible du retour automatique au bord. */
 export const ZONE_CENTER = { name: 'centre du massif', kind: 'lieu', alt: null, ...toLocal(45.0, 6.325) };
+
+const ECRINS_ZONE = createEcrinsZone();
 
 export function createAutopilot() {
   return { active: false, target: null, reason: null };
@@ -28,14 +31,15 @@ export function setTarget(ap, place, reason = 'choix') {
  * Commandes du pilote automatique, ou null s'il est inactif.
  * opts.manual : commandes du pilote ; un roulis non nul coupe le pilote automatique.
  * opts.heightAt : relief, pour l'altitude de croisière.
+ * opts.zone : zone de vol ({ contains(x, z), returnTarget(x, z) }) ; les Écrins par défaut.
  */
-export function autopilotInput(ap, g, { manual, heightAt = () => 0 } = {}) {
+export function autopilotInput(ap, g, { manual, heightAt = () => 0, zone = ECRINS_ZONE } = {}) {
   if (manual && manual.roll !== 0) {
     ap.active = false;
     ap.reason = null;
     return null;
   }
-  if (!inZone(g.x, g.z) && !(ap.active && ap.reason === 'bord')) setTarget(ap, ZONE_CENTER, 'bord');
+  if (!zone.contains(g.x, g.z) && !(ap.active && ap.reason === 'bord')) setTarget(ap, zone.returnTarget(g.x, g.z), 'bord');
   if (!ap.active) return null;
   const t = ap.target;
   const dx = t.x - g.x;
