@@ -102,6 +102,7 @@ export class IgnSource {
     let heights = null;
     let failures = 0;
     const layers = [];
+    let srtmAnswered = false;
     for (const { id, label } of ELEVATION_LAYERS) {
       const got = await this.#tryLayer(id, bbox, n, signal);
       if (!got) { failures++; continue; }
@@ -115,8 +116,11 @@ export class IgnSource {
         }
       }
       if (used) layers.push(label);
+      if (label === 'SRTM') srtmAnswered = true;
       if (!heights.some(isMissing)) break;
     }
+    // SRTM couvre toutes les terres, France et étranger : ce qu'il laisse vide est la mer, au niveau 0.
+    if (heights && srtmAnswered) for (let i = 0; i < heights.length; i++) if (isMissing(heights[i])) heights[i] = 0;
     if (!heights || !fillRemaining(heights, n)) {
       if (heights && failures === 0) throw new NoDataError();
       throw new Error('relief indisponible pour ce carré');

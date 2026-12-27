@@ -17,6 +17,10 @@ test('isMissing', () => {
   expect(isMissing(-500)).toBe(true);
   expect(isMissing(NaN)).toBe(true);
   expect(isMissing(Infinity)).toBe(true);
-  expect(isMissing(-499)).toBe(false);
+  // Valeurs mesurées sur le SRTM de l'IGN au bord de la mer sans données : mélange de −99999 et de 0.
+  expect(isMissing(-300)).toBe(true);
+  expect(isMissing(7407)).toBe(true);
+  expect(isMissing(-20)).toBe(false); // polders, fonds de carrière
+  expect(isMissing(4850)).toBe(false); // mont Blanc + surface
   expect(isMissing(3981.8)).toBe(false);
 });

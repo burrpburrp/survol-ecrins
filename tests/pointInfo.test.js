@@ -43,3 +43,8 @@ it('chaque appel de la fiche a un délai maximal', async () => {
   expect(fetch.mock.calls.length).toBeGreaterThan(1);
   for (const c of fetch.mock.calls) expect(c[1]?.signal).toBeInstanceOf(AbortSignal);
 });
+
+it('pleine mer : SRTM sans données → « Mer », sol 0', async () => {
+  const p = await describePoint(42.4, 4.2, { fetch: fakeIgn({}) });
+  expect(p).toMatchObject({ ground: 0, quality: 'Mer' });
+});
