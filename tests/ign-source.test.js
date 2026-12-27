@@ -148,6 +148,14 @@ describe('repli SRTM', () => {
     expect(r.layers).toEqual(['SRTM']);
   });
 
+  test('mer au large : les trous laissés par SRTM valent 0, pas la valeur voisine', async () => {
+    const coast = Array.from({ length: N * N }, (_, i) => (i % N < 2 ? 12 : -99999));
+    const f = fakeFetch({ [MNS]: empty, [MNT]: empty, [HR]: empty, [SRTM]: () => ok(bil(coast)) });
+    const r = await new IgnSource({ fetch: f }).getElevation([0, 0, 1, 1], N);
+    expect(r.heights[0]).toBe(12);
+    expect(r.heights[N - 1]).toBe(0);
+  });
+
   test('SRTM non demandé quand le LiDAR couvre tout', async () => {
     const f = fakeFetch({ [MNS]: () => ok(bil(new Array(N * N).fill(1500))) });
     await new IgnSource({ fetch: f }).getElevation([0, 0, 1, 1], N);

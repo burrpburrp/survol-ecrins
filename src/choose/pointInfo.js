@@ -47,7 +47,8 @@ async function ground(lat, lon, fetch) {
     if (last && v <= 1) return { ground: 0, quality: 'Mer' };
     return { ground: Math.round(v), quality: layer.quality };
   }
-  return { ground: null, quality: null };
+  // Toutes les couches ont répondu sans donnée, SRTM compris : pleine mer.
+  return { ground: 0, quality: 'Mer' };
 }
 
 /** Nom, sous-titre, sol et précision du relief au point. Un échec n'empêche jamais de décoller. */

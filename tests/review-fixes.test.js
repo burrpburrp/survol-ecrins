@@ -44,8 +44,9 @@ describe('carré sans aucune donnée (Italie)', () => {
     new Float32Array(buf).fill(-99999);
     return { ok: true, status: 200, headers: new Headers({ 'content-type': 'image/x-bil;bits=32' }), arrayBuffer: async () => buf };
   };
-  test('IgnSource rend une NoDataError, distincte d’une panne', async () => {
-    await expect(new IgnSource({ fetch: async () => empty() }).getElevation([0, 0, 1, 1], N)).rejects.toBeInstanceOf(NoDataError);
+  test('pleine mer : toutes les couches répondent, sans données, SRTM compris → mer à 0 ; une panne n’est pas une absence de données', async () => {
+    const r = await new IgnSource({ fetch: async () => empty() }).getElevation([0, 0, 1, 1], N);
+    expect(Array.from(r.heights)).toEqual(new Array(N * N).fill(0));
     await expect(new IgnSource({ fetch: async () => ({ ok: false, status: 503 }) }).getElevation([0, 0, 1, 1], N))
       .rejects.not.toBeInstanceOf(NoDataError);
   });
