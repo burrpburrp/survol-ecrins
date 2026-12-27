@@ -200,9 +200,12 @@ async function main() {
   const v2 = new THREE.Group();
   {
     // Végétation lissée (couronnes arrondies) ajoutée au sol nu ; les bâtiments restent au sol (ils ont leurs volumes).
-    const soft = blur(veg, null, 2);
+    // Dilatation (max sur 2 m) puis flou : des dômes plutôt que des pics.
+    const dil = new Float32Array(N * N);
+    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { let m = 0; for (let dj = -2; dj <= 2; dj++) for (let di = -2; di <= 2; di++) { const ii = i + di, jj = j + dj; if (ii >= 0 && jj >= 0 && ii < N && jj < N && di * di + dj * dj <= 5) m = Math.max(m, veg[idx(ii, jj)]); } dil[idx(i, j)] = m; }
+    const soft = blur(dil, null, 2);
     const h2 = new Float32Array(N * N);
-    for (let k = 0; k < h2.length; k++) h2[k] = mnt[k] + (isBat[k] ? 0 : soft[k] * 1.05);
+    for (let k = 0; k < h2.length; k++) h2[k] = mnt[k] + (isBat[k] ? 0 : soft[k]);
     v2.add(gridMesh(h2, 1, base, groundMat));
     v2.add(buildingsGroup());
   }
@@ -232,8 +235,10 @@ async function main() {
     const trunks = new THREE.InstancedMesh(trunkGeo, new THREE.MeshLambertMaterial({ color: '#4a3a2a' }), tops.length);
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), p = new THREE.Vector3();
     tops.forEach(([i, j, h], n) => {
-      const g = mnt[idx(i, j)] - base, r = Math.max(1.2, Math.min(5, h * 0.28)), ch = Math.max(1.5, h * 0.45);
-      const c = colAt(i, j).multiplyScalar(1.15);
+      const g = mnt[idx(i, j)] - base, r = Math.max(1.5, Math.min(6, h * 0.36)), ch = Math.max(1.8, h * 0.5);
+      // Couleur de la photo à la cime ; trop claire (toit, route) ou trop sombre (ombre) : vert moyen.
+      let c = colAt(i, j); const hsl = c.getHSL({});
+      if (hsl.l > 0.45 || hsl.l < 0.06) c = new THREE.Color('#4f6b3a'); else c.offsetHSL(0, 0.05, 0.08);
       p.set(xOf(i), g + h - ch * 0.9, zOf(j)); sc.set(r, ch, r); q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), (i * 7 + j * 13) % 6);
       crowns.setMatrixAt(n, m4.compose(p, q, sc)); crowns.setColorAt(n, c);
       p.set(xOf(i), g, zOf(j)); sc.set(1, Math.max(0.5, h - ch * 1.5), 1);
