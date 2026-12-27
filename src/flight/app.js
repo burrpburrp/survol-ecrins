@@ -15,6 +15,7 @@ import { createDebugPanel } from '../ui/debug.js';
 import { loadLabels, pickLabels, createLabelLayer } from '../ui/labels.js';
 import { createMinimap, formatKm } from '../ui/minimap.js';
 import { createOverflown } from '../ui/overflown.js';
+import { canTakeOff } from './takeoff.js';
 import { toLatLon } from '../geo/frame.js';
 
 /**
@@ -151,14 +152,29 @@ export async function startFlight(site) {
   }
   const overflown = places.length ? null : createOverflown();
 
-  // On ne décolle qu'une fois le relief de départ connu (ou au bout de 10 s si l'IGN ne répond pas),
-  // pour ne jamais partir à travers une montagne pas encore chargée.
+  // On ne décolle qu'une fois le paysage autour du départ chargé (voir takeoff.js), avec une barre d'avancement.
   const takeoff = document.getElementById('takeoff');
   takeoff.disabled = true;
-  takeoff.textContent = 'Chargement du relief…';
+  takeoff.textContent = 'Chargement du paysage…';
+  const bar = document.createElement('div');
+  bar.className = 'load';
+  bar.setAttribute('role', 'progressbar');
+  bar.setAttribute('aria-label', 'Chargement du paysage');
+  bar.setAttribute('aria-valuemin', '0');
+  bar.setAttribute('aria-valuemax', '100');
+  bar.innerHTML = '<div class="load-bar"></div>';
+  takeoff.before(bar);
+  const showProgress = (p) => {
+    const pct = Math.floor(p * 100);
+    bar.firstChild.style.width = `${pct}%`;
+    bar.setAttribute('aria-valuenow', String(pct));
+    takeoff.textContent = `Chargement du paysage : ${pct} %`;
+  };
+  let progress = 0;
   const readyToFly = () => {
     takeoff.disabled = false;
     takeoff.textContent = 'Décoller';
+    bar.hidden = true;
   };
   takeoff.addEventListener('click', () => {
     document.getElementById('start').hidden = true;
@@ -170,10 +186,17 @@ export async function startFlight(site) {
   function frame(now) {
     const dt = Math.min((now - last) / 1000, MAX_DT);
     last = now;
-    // Décollage quand le sol sous le départ est connu (ou après 20 s si l'IGN ne répond pas).
-    if (takeoff.disabled && (tiles.hasGroundAt(start.x, start.z) || now > 20000)) {
-      readyToFly();
-      if (site.autoTakeoff) takeoff.click();
+    if (takeoff.disabled) {
+      const ground = tiles.hasGroundAt(start.x, start.z);
+      // Avant le départ, on se place déjà à la hauteur de décollage : on charge ce qu'on verra vraiment.
+      if (ground) {
+        const g = heightAt(glider.x, glider.z);
+        glider.y = start.y === null ? g + start.agl : Math.max(start.y, g + start.agl);
+      }
+      if (canTakeOff({ progress, ground, elapsedMs: now })) {
+        readyToFly();
+        if (site.autoTakeoff) takeoff.click();
+      } else showProgress(progress);
     }
     if (flying && !paused) {
       const manual = controls.input();
@@ -185,7 +208,7 @@ export async function startFlight(site) {
     // Le choix des carrés est recalculé dix fois par seconde.
     if (now - lastTiles > 100) {
       lastTiles = now;
-      ({ visible, loading } = tiles.update({ x: glider.x, y: glider.y, z: glider.z, heading: glider.heading }));
+      ({ visible, loading, progress } = tiles.update({ x: glider.x, y: glider.y, z: glider.z, heading: glider.heading }));
     }
     renderer.syncTiles(visible);
     camera.position.set(glider.x, glider.y, glider.z);
@@ -239,7 +262,7 @@ export async function startFlight(site) {
   // Accès pour les tests et le panneau de mesure.
   window.__sim = {
     isPaused: () => paused,
-    glider, autopilot: ap, tiles, queue, source, toggles, visibleCount: () => visible.length,
+    glider, autopilot: ap, tiles, queue, source, toggles, visibleCount: () => visible.length, progress: () => progress,
     labelCount: () => labels.length, shownLabels: () => shownLabels.map((l) => l.label.name),
   };
 }

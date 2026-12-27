@@ -1,5 +1,7 @@
 import { expect, test } from '@playwright/test';
 
+test.describe.configure({ timeout: 150_000 }); // le départ attend le chargement du paysage
+
 function collectErrors(page) {
   const errors = [];
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
@@ -34,20 +36,20 @@ test('France : vol depuis l’adresse, sans destinations', async ({ page, contex
   await fakeIgn(context);
   const errors = collectErrors(page);
   await page.goto('/france/?lat=45&lon=6.3&cap=90&h=600&stride=16');
-  await expect(page.locator('#start')).toBeHidden({ timeout: 20_000 }); // décollage automatique
+  await expect(page.locator('#start')).toBeHidden({ timeout: 60_000 }); // décollage automatique
   await expect(page.locator('#hud-alt')).toHaveText(/^\d[\d\s ]* m$/);
   await expect(page.locator('#dest')).toBeHidden();
   expect(await page.evaluate(() => Math.round(window.__sim.glider.heading * 180 / Math.PI))).toBe(90);
   // Vol bien au-delà d'une racine (131 km) : des carrés arrivent toujours.
   await page.evaluate(() => { window.__sim.glider.x += 200000; });
-  await expect.poll(() => page.evaluate(() => window.__sim.visibleCount()), { timeout: 20_000 }).toBeGreaterThan(0);
+  await expect.poll(() => page.evaluate(() => window.__sim.visibleCount()), { timeout: 60_000 }).toBeGreaterThan(0);
   expect(errors).toEqual([]);
 });
 
 test('France : « Changer de lieu » ramène à la carte', async ({ page, context }) => {
   await fakeIgn(context);
   await page.goto('/france/?lat=45&lon=6.3&stride=16');
-  await expect(page.locator('#start')).toBeHidden({ timeout: 20_000 });
+  await expect(page.locator('#start')).toBeHidden({ timeout: 60_000 });
   await page.getByRole('button', { name: 'Changer de lieu' }).click();
   await expect(page).toHaveURL(/depuis=45\.0\d*,6\.3/);
 });
@@ -56,7 +58,7 @@ test('France : carte de départ, clic, Décoller', async ({ page, context }) => 
   await fakeIgn(context);
   const errors = collectErrors(page);
   await page.goto('/france/?stride=16');
-  await expect(page.getByRole('heading', { name: 'Où voulez-vous décoller ?' })).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole('heading', { name: 'Où voulez-vous décoller ?' })).toBeVisible({ timeout: 60_000 });
   await expect(page.getByText('Relief LiDAR HD (très précis)')).toBeVisible();
   await page.waitForFunction(() => window.__map?.loaded(), null, { timeout: 30_000 });
   const box = await page.locator('#ch-map').boundingBox();
@@ -66,11 +68,11 @@ test('France : carte de départ, clic, Décoller', async ({ page, context }) => 
   await page.getByRole('button', { name: '1 500 m' }).click();
   await go.click();
   await expect(page).toHaveURL(/lat=4\d\.\d+&lon=-?\d+\.\d+&cap=0&h=1500/);
-  await expect(page.locator('#start')).toBeHidden({ timeout: 20_000 });
+  await expect(page.locator('#start')).toBeHidden({ timeout: 60_000 });
   await expect(page.locator('#hud-alt')).toHaveText(/^\d[\d\s ]* m$/);
   // Retour à la carte : le point actuel est posé ; « Choisir un autre point » montre les derniers départs.
   await page.keyboard.press('Escape');
-  await expect(page.getByRole('button', { name: 'Décoller' })).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole('button', { name: 'Décoller' })).toBeVisible({ timeout: 60_000 });
   await page.getByRole('button', { name: 'Choisir un autre point' }).click();
   await expect(page.getByRole('heading', { name: 'Derniers départs' })).toBeVisible();
   await expect(page.locator('.ch-recent button')).toHaveCount(1);
@@ -80,6 +82,6 @@ test('France : carte de départ, clic, Décoller', async ({ page, context }) => 
 test('France : point hors zone dans l’adresse → carte avec message', async ({ page, context }) => {
   await fakeIgn(context);
   await page.goto('/france/?lat=40.4&lon=-3.7');
-  await expect(page.getByText('Choisissez un point en France ou sur ses côtes.')).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText('Choisissez un point en France ou sur ses côtes.')).toBeVisible({ timeout: 60_000 });
   await expect(page.getByRole('button', { name: 'Décoller' })).toHaveCount(0);
 });

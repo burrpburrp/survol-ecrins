@@ -98,7 +98,11 @@ export class TileManager {
     }
     let loading = 0;
     for (const k of this.queue.entries.keys()) if (k.startsWith('tile:')) loading++;
-    return { visible, loading };
+    // Avancement du chargement autour du point de vue (carrés sans données comptés comme faits).
+    let done = 0;
+    for (const k of wanted) if (this.ready.has(k) || this.noData.has(k)) done++;
+    const progress = wanted.length ? done / wanted.length : 1;
+    return { visible, loading, progress };
   }
 
   #load(tile, priority) {
