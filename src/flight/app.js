@@ -24,6 +24,8 @@ import { createMinimap, formatKm } from '../ui/minimap.js';
  * @property {(places: object[]) => {x: number, z: number, y: number, heading: number, agl: number}} start
  *           départ dans le repère local ; agl = hauteur minimale au-dessus du sol au décollage
  * @property {boolean} autoTakeoff     décollage automatique, sans l'écran d'accueil
+ * @property {{contains: (x: number, z: number) => boolean, returnTarget: (x: number, z: number) => object, edgeMessage: string}} zone
+ *           zone de vol, et point de retour quand on en sort
  * @property {(() => void)|null} onChangePlace
  */
 
@@ -149,8 +151,8 @@ export async function startFlight(site) {
     if (flying && !paused) {
       const manual = controls.input();
       const wasEdge = ap.active && ap.reason === 'bord';
-      const input = autopilotInput(ap, glider, { manual, heightAt }) ?? manual;
-      if (!wasEdge && ap.active && ap.reason === 'bord') hud.flash('Bord de la carte : retour vers le centre du massif.', now / 1000);
+      const input = autopilotInput(ap, glider, { manual, heightAt, zone: site.zone }) ?? manual;
+      if (!wasEdge && ap.active && ap.reason === 'bord') hud.flash(site.zone.edgeMessage, now / 1000);
       stepGlider(glider, input, dt, heightAt);
     }
     // Le choix des carrés est recalculé dix fois par seconde.

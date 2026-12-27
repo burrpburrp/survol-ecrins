@@ -1,5 +1,6 @@
 // Site des Écrins : départ près du Pré de Madame Carle, cap sur la Barre des Écrins.
 import { startFlight } from '../flight/app.js';
+import { createEcrinsZone } from '../geo/zone.js';
 
 /** @type {import('../flight/app.js').SiteConfig} */
 export const ECRINS = {
@@ -15,6 +16,7 @@ export const ECRINS = {
     return { x, z, y: 3500, heading: Math.atan2(barre.x - x, -(barre.z - z)), agl: 300 };
   },
   autoTakeoff: false,
+  zone: createEcrinsZone(),
   onChangePlace: null,
 };
 
