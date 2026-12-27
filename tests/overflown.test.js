@@ -43,3 +43,16 @@ test('lieu survolé : un service qui ne répond pas est abandonné', () => {
   createOverflown({ fetch }).update(45, 6, 0);
   expect(fetch.mock.calls[0][1]?.signal).toBeInstanceOf(AbortSignal);
 });
+
+test('lieu survolé : plus de commune dans la réponse (en mer) → plus de nom', async () => {
+  let feats = [feat('Jurançon', ['administratif', 'commune'])];
+  const fetch = vi.fn(async () => answer(feats));
+  const o = createOverflown({ fetch });
+  o.update(43.28, -0.39, 0);
+  await flush();
+  expect(o.name()).toBe('Jurançon');
+  feats = [];
+  o.update(43.33, 4.53, 10000);
+  await flush();
+  expect(o.name()).toBeNull();
+});

@@ -20,8 +20,10 @@ export function createOverflown({ fetch = globalThis.fetch?.bind(globalThis), mi
       fetch(`${REVERSE}?lon=${lon.toFixed(5)}&lat=${lat.toFixed(5)}&index=poi&limit=5`, { signal: AbortSignal.timeout(8000) })
         .then((r) => (r.ok ? r.json() : null))
         .then((j) => {
-          const f = j?.features?.find((x) => (x.properties?.category || []).includes('commune'));
-          if (f) current = f.properties.toponym || f.properties.name;
+          if (!j) return; // service en erreur : on garde le dernier nom
+          // Réponse sans commune (en mer, loin des côtes) : plus de nom plutôt qu'un nom resté loin derrière.
+          const f = j.features?.find((x) => (x.properties?.category || []).includes('commune'));
+          current = f ? f.properties.toponym || f.properties.name?.[0] || null : null;
         })
         .catch(() => {})
         .finally(() => { busy = false; });
