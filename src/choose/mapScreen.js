@@ -7,6 +7,7 @@ import { describePoint } from './pointInfo.js';
 import { headingFromPointer, capName } from './heading.js';
 import { loadRecent, addRecent, browserStorage } from './recent.js';
 import { startSearch, HEIGHTS, OUT_OF_ZONE } from '../sites/start.js';
+import { createPrefetcher } from './prefetch.js';
 
 const ALLURES = ['Flânerie', 'Promenade', 'Voyage'];
 const FRANCE_BOUNDS = [[-5.3, 41.2], [9.7, 51.2]];
@@ -74,6 +75,15 @@ export function openMap({ depuis = null, message = null, zone, storage = browser
   let marker = null;
   let token = 0;
 
+  // Le paysage du départ se télécharge pendant qu'on règle le vol : le décollage sera presque immédiat.
+  let prep = null;
+  const showPrep = () => {
+    const el = panel.querySelector('#ch-prep');
+    if (!el || prep === null) return;
+    el.textContent = prep >= 1 ? 'Paysage prêt pour le décollage' : `Préparation du paysage : ${Math.floor(prep * 100)} %`;
+  };
+  const prefetcher = createPrefetcher({ onProgress: (p) => { prep = p; showPrep(); } });
+
   const pinEl = document.createElement('div');
   pinEl.className = 'ch-pin';
   pinEl.innerHTML = '<div class="ch-arrow" title="Glisser la flèche pour choisir le cap"><svg viewBox="0 0 40 60" aria-hidden="true"><path d="M20 2 L36 28 L24 25 L24 52 L16 52 L16 25 L4 28 Z"/></svg></div><div class="ch-dot"></div><div class="ch-tip">glisser la flèche pour choisir le cap</div>';
@@ -93,7 +103,7 @@ export function openMap({ depuis = null, message = null, zone, storage = browser
       const capEl = panel.querySelector('#ch-cap');
       if (capEl) capEl.textContent = `${choice.cap}° (${capName(choice.cap)})`;
     };
-    const up = () => { arrow.removeEventListener('pointermove', move); map.dragPan.enable(); };
+    const up = () => { arrow.removeEventListener('pointermove', move); map.dragPan.enable(); prefetcher.update({ cap: choice.cap }); };
     arrow.addEventListener('pointermove', move);
     arrow.addEventListener('pointerup', up, { once: true });
     arrow.addEventListener('pointercancel', up, { once: true });
@@ -106,10 +116,17 @@ export function openMap({ depuis = null, message = null, zone, storage = browser
     if (!marker) marker = new maplibregl.Marker({ element: pinEl, anchor: 'center' });
     marker.setLngLat([lon, lat]).addTo(map);
     setArrow();
+    prep = null;
     renderPoint();
-    if (!choice.inZone) return;
+    if (!choice.inZone) { prefetcher.stop(); return; }
+    prefetcher.start({ lat, lon, cap: choice.cap, h: choice.h });
     const mine = ++token;
-    describePoint(lat, lon).then((info) => { if (mine === token) { choice.info = info; renderPoint(); } });
+    describePoint(lat, lon).then((info) => {
+      if (mine !== token) return;
+      choice.info = info;
+      if (info.ground != null) prefetcher.update({ ground: info.ground });
+      renderPoint();
+    });
   }
 
   // ----- Panneau -----
@@ -152,11 +169,13 @@ export function openMap({ depuis = null, message = null, zone, storage = browser
       <h3>Allure</h3>
       ${chips('allure', ALLURES, choice.allure, (v) => v)}
       <button id="ch-go" type="button">Décoller</button>
+      <p id="ch-prep" class="ch-prep" aria-live="off"></p>
       <button id="ch-cancel" type="button" class="ch-link">Choisir un autre point</button>`;
-    panel.querySelectorAll('[data-h]').forEach((b) => b.addEventListener('click', () => { choice.h = HEIGHTS[Number(b.dataset.h)]; renderPoint(); }));
+    panel.querySelectorAll('[data-h]').forEach((b) => b.addEventListener('click', () => { choice.h = HEIGHTS[Number(b.dataset.h)]; prefetcher.update({ h: choice.h }); renderPoint(); }));
     panel.querySelectorAll('[data-allure]').forEach((b) => b.addEventListener('click', () => { choice.allure = Number(b.dataset.allure); renderPoint(); }));
-    panel.querySelector('#ch-cancel').addEventListener('click', () => { token++; marker?.remove(); renderEmpty(); });
+    panel.querySelector('#ch-cancel').addEventListener('click', () => { token++; prefetcher.stop(); prep = null; marker?.remove(); renderEmpty(); });
     panel.querySelector('#ch-go').addEventListener('click', takeoff);
+    showPrep();
   }
 
   function takeoff() {

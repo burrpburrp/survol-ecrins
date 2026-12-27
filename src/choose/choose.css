@@ -34,6 +34,7 @@ body.choosing > :not(#choose):not(script) { display: none !important; }
 .ch-chips button[aria-pressed="true"] { background: #2f6fd6; border-color: #2f6fd6; }
 #ch-go { display: block; width: 100%; margin-top: 22px; padding: 14px; font: inherit; font-size: 1.2rem; font-weight: 600; border: none; border-radius: 12px; background: #2f6fd6; color: #fff; cursor: pointer; }
 .ch-link { display: block; margin: 10px auto 0; font: inherit; font-size: 0.9rem; background: none; border: none; color: #9fbfff; text-decoration: underline; cursor: pointer; }
+#ch-panel .ch-prep { margin: 6px 0 0; text-align: center; font-size: 0.85rem; color: #b9c4d6; min-height: 1.2em; }
 .ch-recent { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
 .ch-recent button { width: 100%; text-align: left; font: inherit; padding: 8px 12px; border-radius: 8px; border: 1px solid rgba(255, 255, 255, 0.2); background: rgba(255, 255, 255, 0.05); color: #fff; cursor: pointer; }
 .ch-recent small { color: #b9c4d6; }

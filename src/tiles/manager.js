@@ -1,5 +1,5 @@
 // Gestionnaire de carrés : choix, chargement poli, cache mémoire, repli sur l'ancêtre prêt.
-import { LruCache, cachingFetch, limitFetch } from './cache.js';
+import { LruCache, cachingFetch, limitFetch, MAX_REQUESTS } from './cache.js';
 import { IgnSource, NoDataError } from './sources/ign.js';
 import { FRAME, gridOrigin } from '../geo/frame.js';
 import { selectTiles, tileBounds, tileBboxL93, tileDistance, isBehind } from './quadtree.js';
@@ -98,10 +98,16 @@ export class TileManager {
     }
     let loading = 0;
     for (const k of this.queue.entries.keys()) if (k.startsWith('tile:')) loading++;
-    // Avancement du chargement autour du point de vue (carrés sans données comptés comme faits).
+    // Avancement du chargement devant et autour du point de vue (carrés sans données comptés comme
+    // faits) ; les carrés derrière le planeur continuent à arriver après le départ.
     let done = 0;
-    for (const k of wanted) if (this.ready.has(k) || this.noData.has(k)) done++;
-    const progress = wanted.length ? done / wanted.length : 1;
+    let count = 0;
+    for (const k of wanted) {
+      if (isBehind(parse(k), view)) continue;
+      count++;
+      if (this.ready.has(k) || this.noData.has(k)) done++;
+    }
+    const progress = count ? done / count : 1;
     return { visible, loading, progress };
   }
 
@@ -214,5 +220,5 @@ export function createSource({ orthoMode = 'wms' } = {}) {
   if (typeof Worker !== 'undefined' && typeof OffscreenCanvas !== 'undefined') {
     try { return new WorkerSource({ orthoMode }); } catch { /* repli ci-dessous */ }
   }
-  return new IgnSource({ fetch: cachingFetch(limitFetch(globalThis.fetch.bind(globalThis), 6)), orthoMode });
+  return new IgnSource({ fetch: cachingFetch(limitFetch(globalThis.fetch.bind(globalThis), MAX_REQUESTS)), orthoMode });
 }

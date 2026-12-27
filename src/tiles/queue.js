@@ -1,5 +1,11 @@
 // File de requêtes polie : concurrence bornée, priorités, annulation, nouvelles tentatives.
 
+/**
+ * Carrés chargés en même temps (2 requêtes chacun, relief et photo). Mesuré le 27/12/2026 : l'IGN
+ * sert 12 requêtes en parallèle sans broncher et en refuse une partie à 24 (erreur 429).
+ */
+export const LOAD_CONCURRENCY = 5;
+
 const RETRY_DELAYS = [1000, 2000, 4000];
 const abortError = () => new DOMException('requête annulée', 'AbortError');
 
