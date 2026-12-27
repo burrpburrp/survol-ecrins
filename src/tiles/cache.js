@@ -38,8 +38,8 @@ export const MAX_REQUESTS = 10;
 export const CACHE_NAME = 'ign-v1';
 export const CACHE_ORTHO = 'ign-ortho-v1';
 const isElevationUrl = (url) => /FORMAT=image%2Fx-bil/i.test(url);
-// Emprises des bâtiments (WFS BD TOPO), gardées avec le relief.
-const isBuildingsUrl = (url) => /data\.geopf\.fr\/wfs/.test(url) && /batiment/i.test(url);
+// Réponses WFS BD TOPO (emprises des bâtiments, noms des lieux), gardées avec le relief.
+const isWfsUrl = (url) => /data\.geopf\.fr\/wfs/.test(url);
 // Orthophotos de l'IGN : WMS-R (FORMAT encodé) ou tuiles WMTS (FORMAT en clair).
 const isOrthoUrl = (url) => /data\.geopf\.fr/.test(url) && /FORMAT=image(%2F|\/)(jpeg|png)/i.test(url);
 
@@ -67,7 +67,7 @@ export function cachingFetch(fetchFn, { caches = globalThis.caches, maxOrtho = 3
   };
 
   return async (url, opts) => {
-    const kind = !caches ? null : isElevationUrl(url) ? 'elev' : isBuildingsUrl(url) ? 'wfs' : isOrthoUrl(url) ? 'ortho' : null;
+    const kind = !caches ? null : isElevationUrl(url) ? 'elev' : isWfsUrl(url) ? 'wfs' : isOrthoUrl(url) ? 'ortho' : null;
     if (!kind) return fetchFn(url, opts);
     const cache = await open(kind === 'ortho' ? CACHE_ORTHO : CACHE_NAME);
     const hit = cache && (await cache.match(url).catch(() => undefined));

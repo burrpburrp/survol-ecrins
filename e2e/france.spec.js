@@ -38,6 +38,15 @@ async function fakeIgn(context) {
     const url = decodeURIComponent(route.request().url());
     if (/geocodage/.test(url)) return route.fulfill({ status: 200, body: '{"features":[]}', contentType: 'application/json', headers: cors });
     if (/x-bil/.test(url)) return route.fulfill({ status: 200, body: /_MNS_/.test(url) ? surface : relief, contentType: 'image/x-bil;bits=32', headers: cors });
+    if (/wfs/.test(url) && /detail_orographique/.test(url)) {
+      // Un sommet nommé au centre de chaque carré de noms demandé.
+      const [e0, n0, e1, n1] = url.match(/BBOX\(geometrie,([^']+),'EPSG/)[1].split(',').map(Number);
+      const f = { type: 'Feature', properties: { toponyme: `Pic ${e0 / 10000}-${n0 / 10000}`, nature: 'Pic', importance: '1' }, geometry: { type: 'Point', coordinates: [(e0 + e1) / 2, (n0 + n1) / 2] } };
+      return route.fulfill({ status: 200, body: JSON.stringify({ type: 'FeatureCollection', features: [f] }), contentType: 'application/json', headers: cors });
+    }
+    if (/wfs/.test(url) && !/batiment/.test(url)) {
+      return route.fulfill({ status: 200, body: '{"type":"FeatureCollection","features":[]}', contentType: 'application/json', headers: cors });
+    }
     if (/wfs/.test(url)) {
       // Un bâtiment de 20 m au centre de chaque carré demandé.
       const [x0, y0, x1, y1] = url.match(/BBOX=([^&]+)/)[1].split(',').map(Number);
@@ -76,6 +85,18 @@ test('France : bâtiments et arbres en volume près du planeur en vol bas, coup�
   await page.goto('/france/?lat=45&lon=6.3&cap=90&h=150&stride=16&objets=0');
   await expect(page.locator('#start')).toBeHidden({ timeout: 100_000 });
   expect(await built()).toBe(0);
+  expect(errors).toEqual([]);
+});
+
+test('France : touche i, noms des sommets demandés à la BD TOPO autour du planeur', async ({ page, context }) => {
+  await fakeIgn(context);
+  const errors = collectErrors(page);
+  await page.goto('/france/?lat=45&lon=6.3&cap=90&h=600&stride=16');
+  await expect(page.locator('#start')).toBeHidden({ timeout: 100_000 });
+  await page.keyboard.press('i');
+  await expect.poll(() => page.evaluate(() => window.__sim.labelCount()), { timeout: 30_000 }).toBeGreaterThan(3);
+  await expect.poll(() => page.evaluate(() => window.__sim.shownLabels().length), { timeout: 30_000 }).toBeGreaterThan(0);
+  await expect(page.locator('#labels')).toContainText('Pic');
   expect(errors).toEqual([]);
 });
 
