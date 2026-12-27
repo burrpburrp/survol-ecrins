@@ -27,7 +27,8 @@
   <button data-v="0" aria-pressed="true">1. Aujourd'hui<small>relief LiDAR de surface : toits et arbres « moulés »</small></button>
   <button data-v="1" aria-pressed="false">2. Bâtiments + arbres arrondis (piste A)<small>murs BD TOPO, toits LiDAR, sol nu, arbres lissés</small></button>
   <button data-v="2" aria-pressed="false">3. Bâtiments + arbres en 3D (piste B)<small>chaque cime LiDAR devient un arbre</small></button>
-  <p>Glisser : tourner · clic droit : déplacer · molette : zoom. Touches 1, 2, 3 pour changer de version.</p>
+  <button data-v="3" aria-pressed="false">4. Version 3 soignée<small>toits à deux pans, façades, feuillage, conifères, ombres du soleil</small></button>
+  <p>Glisser : tourner · clic droit : déplacer · molette : zoom. Touches 1 à 4 pour changer de version.</p>
 </div>
 <div id="status">Chargement des données IGN…</div>
 <div id="credits">© IGN — cartes.gouv.fr (LiDAR HD, BD ORTHO, BD TOPO)</div>
@@ -61,6 +62,10 @@ async function bil(layer) {
 async function ortho() {
   const r = await fetch(`${WMS}&LAYERS=ORTHOIMAGERY.ORTHOPHOTOS&BBOX=${E0},${N1 - 2 * HALF},${E0 + 2 * HALF},${N1}&WIDTH=2048&HEIGHT=2048&FORMAT=image/jpeg`);
   return createImageBitmap(await r.blob(), { imageOrientation: 'none' });
+}
+async function vegetationZones() {
+  const u = `https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&TYPENAMES=BDTOPO_V3:zone_de_vegetation&COUNT=2000&OUTPUTFORMAT=application/json&SRSNAME=EPSG:2154&BBOX=${E0},${N1 - 2 * HALF},${E0 + 2 * HALF},${N1},urn:ogc:def:crs:EPSG::2154`;
+  try { return (await (await fetch(u)).json()).features || []; } catch { return []; }
 }
 async function buildings() {
   const u = `https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&TYPENAMES=BDTOPO_V3:batiment&COUNT=5000&OUTPUTFORMAT=application/json&SRSNAME=EPSG:2154&BBOX=${E0},${N1 - 2 * HALF},${E0 + 2 * HALF},${N1},urn:ogc:def:crs:EPSG::2154`;
@@ -108,13 +113,285 @@ function gridMesh(h, s, base, material) {
 // Point dans polygone (anneaux en coordonnées de grille)
 function inRing(x, y, ring) { let c = false; for (let a = 0, b = ring.length - 1; a < ring.length; b = a++) { const [xa, ya] = ring[a], [xb, yb] = ring[b]; if ((ya > y) !== (yb > y) && x < (xb - xa) * (y - ya) / (yb - ya) + xa) c = !c; } return c; }
 
+// ================== Version 4 : bâtiments et arbres soignés ==================
+// Textures dessinées dans un canvas (aucun fichier à charger).
+function canvasTex(w, h, draw, repeat = true) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  draw(c.getContext('2d'), w, h);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+  if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  return t;
+}
+const rnd = (() => { let s = 12345; return () => ((s = (s * 16807) % 2147483647) / 2147483647); })();
+function speckle(g, w, h, n, a) { for (let k = 0; k < n; k++) { const v = 200 + rnd() * 55; g.fillStyle = `rgba(${v},${v},${v},${a})`; g.fillRect(rnd() * w, rnd() * h, 1 + rnd() * 2, 1 + rnd() * 2); } }
+// Une travée de façade : 3 m de large × 2,8 m de haut (un étage), enduit clair et une fenêtre à volets.
+const texWindow = () => canvasTex(192, 180, (g, w, h) => {
+  g.fillStyle = '#f2efe8'; g.fillRect(0, 0, w, h); speckle(g, w, h, 900, 0.35);
+  const ww = 58, wh = 78, x = (w - ww) / 2, y = 52;
+  g.fillStyle = '#7d6a55'; g.fillRect(x - 26, y - 2, 24, wh + 4); g.fillRect(x + ww + 2, y - 2, 24, wh + 4); // volets
+  g.fillStyle = '#fbfbf7'; g.fillRect(x - 3, y - 3, ww + 6, wh + 6); // encadrement
+  const gr = g.createLinearGradient(0, y, 0, y + wh); gr.addColorStop(0, '#3a4652'); gr.addColorStop(1, '#1d242b');
+  g.fillStyle = gr; g.fillRect(x, y, ww, wh);
+  g.fillStyle = '#e9e6df'; g.fillRect(x + ww / 2 - 1.5, y, 3, wh); g.fillRect(x, y + wh * 0.45, ww, 3);
+  g.fillStyle = '#d8d2c6'; g.fillRect(x - 6, y + wh + 3, ww + 12, 5); // appui
+});
+const texPlain = () => canvasTex(128, 128, (g, w, h) => { g.fillStyle = '#efebe4'; g.fillRect(0, 0, w, h); speckle(g, w, h, 600, 0.35); });
+// Bardage de grange : planches verticales (2 m de large par motif).
+const texBoards = () => canvasTex(128, 128, (g, w, h) => {
+  for (let x = 0; x < w; x += 16) { const v = 170 + rnd() * 60; g.fillStyle = `rgb(${v},${v * 0.95},${v * 0.9})`; g.fillRect(x, 0, 16, h); g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(x, 0, 2, h); }
+  speckle(g, w, h, 400, 0.25);
+});
+// Tuiles : rangs horizontaux (1 m × 1 m, environ 3 rangs), en gris à teinter par la couleur du toit.
+const texTiles = () => canvasTex(128, 128, (g, w, h) => {
+  g.fillStyle = '#d8d8d8'; g.fillRect(0, 0, w, h);
+  for (let r = 0; r < 4; r++) {
+    const y = r * 32, off = (r % 2) * 10;
+    const gr = g.createLinearGradient(0, y, 0, y + 32); gr.addColorStop(0, '#f4f4f4'); gr.addColorStop(0.8, '#c4c4c4'); gr.addColorStop(1, '#8a8a8a');
+    g.fillStyle = gr; g.fillRect(0, y, w, 32);
+    g.fillStyle = 'rgba(0,0,0,.18)'; for (let x = off; x < w; x += 20) g.fillRect(x, y, 2, 30);
+  }
+  speckle(g, w, h, 500, 0.3);
+});
+// Feuillage : taches claires et sombres, neutres, teintées ensuite par la couleur de chaque arbre.
+const texLeaves = () => canvasTex(256, 256, (g, w, h) => {
+  g.fillStyle = '#9a9a9a'; g.fillRect(0, 0, w, h);
+  for (let k = 0; k < 2600; k++) { const v = 90 + rnd() * 165; g.fillStyle = `rgba(${v},${v},${v},.7)`; g.beginPath(); g.ellipse(rnd() * w, rnd() * h, 2 + rnd() * 4, 1.5 + rnd() * 3, rnd() * 3, 0, 7); g.fill(); }
+});
+
+// Couronne de feuillu bosselée : icosaèdre déformé par quelques ondulations (plusieurs variantes).
+function crownGeometry(seed) {
+  const g = new THREE.IcosahedronGeometry(1, 3);
+  const p = g.attributes.position, v = new THREE.Vector3();
+  const a = [1.3 + seed, 2.1 + seed * 0.7, 3.4 - seed * 0.5];
+  for (let k = 0; k < p.count; k++) {
+    v.fromBufferAttribute(p, k);
+    const n = 0.16 * Math.sin(a[0] * v.x * 3 + seed) * Math.sin(a[1] * v.y * 3) + 0.12 * Math.sin(a[2] * v.z * 4 + v.x * 2) + 0.06 * Math.sin(9 * v.y + 7 * v.x);
+    v.multiplyScalar(1 + n); v.y = v.y * 0.92 + (v.y < -0.3 ? 0.08 : 0); // dessous un peu aplati
+    p.setXYZ(k, v.x, v.y, v.z);
+  }
+  g.computeVertexNormals();
+  // Ombre propre : le bas de la couronne plus sombre (couleur de sommet).
+  const col = new Float32Array(p.count * 3);
+  for (let k = 0; k < p.count; k++) { const y = p.getY(k); const s = 0.55 + 0.45 * Math.min(1, Math.max(0, (y + 1) / 1.6)); col.set([s, s, s], k * 3); }
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  return g;
+}
+function coniferGeometry() {
+  const parts = [];
+  for (let k = 0; k < 3; k++) { const c = new THREE.ConeGeometry(1 - k * 0.22, 0.55, 9, 1, true); c.translate(0, -0.45 + k * 0.32, 0); parts.push(c); }
+  const g = mergeGeometries(parts);
+  const p = g.attributes.position, col = new Float32Array(p.count * 3);
+  for (let k = 0; k < p.count; k++) { const s = 0.6 + 0.4 * (p.getY(k) + 0.7) / 1.4; col.set([s, s, s], k * 3); }
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  return g;
+}
+function mergeGeometries(list) {
+  let n = 0; for (const g of list) n += g.attributes.position.count;
+  const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), uv = new Float32Array(n * 2), index = [];
+  let o = 0;
+  for (const g0 of list) {
+    const g = g0.index ? g0.toNonIndexed() : g0;
+    pos.set(g.attributes.position.array, o * 3); nor.set(g.attributes.normal.array, o * 3); uv.set(g.attributes.uv.array, o * 2);
+    for (let k = 0; k < g.attributes.position.count; k++) index.push(o + k);
+    o += g.attributes.position.count;
+  }
+  const r = new THREE.BufferGeometry();
+  r.setAttribute('position', new THREE.BufferAttribute(pos.subarray(0, o * 3), 3));
+  r.setAttribute('normal', new THREE.BufferAttribute(nor.subarray(0, o * 3), 3));
+  r.setAttribute('uv', new THREE.BufferAttribute(uv.subarray(0, o * 2), 2));
+  r.setIndex(index);
+  return r;
+}
+
+// Découpe d'un polygone par un demi-plan s(p) >= 0 (Sutherland–Hodgman).
+function clipHalf(poly, s) {
+  const out = [];
+  for (let k = 0; k < poly.length; k++) {
+    const a = poly[k], b = poly[(k + 1) % poly.length], sa = s(a), sb = s(b);
+    if (sa >= 0) out.push(a);
+    if ((sa >= 0) !== (sb >= 0)) { const t = sa / (sa - sb); out.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]); }
+  }
+  return out;
+}
+
+function buildV4({ mns, mnt, base, img, px, tops, rings, vegZones, groundTex }) {
+  const grp = new THREE.Group();
+  const ground = gridMesh(mnt, 2, base, new THREE.MeshLambertMaterial({ map: groundTex }));
+  ground.receiveShadow = true;
+  grp.add(ground);
+
+  const orthoAt = (i, j) => { const x = Math.min(img.width - 1, Math.max(0, Math.round(i / (N - 1) * (img.width - 1)))), y = Math.min(img.height - 1, Math.max(0, Math.round(j / (N - 1) * (img.height - 1)))); const o = (y * img.width + x) * 4; return [px[o], px[o + 1], px[o + 2]]; };
+
+  // ---------- Bâtiments ----------
+  const roof = { pos: [], uv: [], col: [] };
+  const walls = { win: { pos: [], uv: [], col: [] }, plain: { pos: [], uv: [], col: [] }, boards: { pos: [], uv: [], col: [] } };
+  const PLASTER = ['#f1e6d2', '#e8dcc6', '#ddd6cb', '#efe3c9', '#d9cdb8'];
+  const STONE = ['#cdbb98', '#c2b08c', '#d4c4a4'];
+  let gables = 0, flats = 0;
+  for (const { ring, props } of rings) {
+    // Contour en mètres (x est, z sud), sans le point de fermeture.
+    const P = ring.slice(0, -1).map(([i, j]) => [xOf(i), zOf(j)]);
+    if (P.length < 3) continue;
+    // Rectangle englobant de plus petite aire : son grand côté porte le faîtage.
+    let best = null;
+    for (let k = 0; k < P.length; k++) {
+      const a = P[k], b = P[(k + 1) % P.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L < 0.5) continue;
+      const ux = (b[0] - a[0]) / L, uz = (b[1] - a[1]) / L;
+      let u0 = Infinity, u1 = -Infinity, w0 = Infinity, w1 = -Infinity;
+      for (const p of P) { const u = p[0] * ux + p[1] * uz, w = -p[0] * uz + p[1] * ux; u0 = Math.min(u0, u); u1 = Math.max(u1, u); w0 = Math.min(w0, w); w1 = Math.max(w1, w); }
+      const area = (u1 - u0) * (w1 - w0);
+      if (!best || area < best.area) best = { area, ux, uz, u0, u1, w0, w1 };
+    }
+    if (!best) continue;
+    // Le faîtage suit la plus grande dimension.
+    let { ux, uz, u0, u1, w0, w1 } = best;
+    if (w1 - w0 > u1 - u0) { [ux, uz] = [-uz, ux]; const nu0 = w0, nu1 = w1; [w0, w1] = [-u1, -u0]; [u0, u1] = [nu0, nu1]; }
+    const along = (p) => p[0] * ux + p[1] * uz, across = (p) => -p[0] * uz + p[1] * ux;
+    const wMid = (w0 + w1) / 2, half = Math.max(0.5, (w1 - w0) / 2);
+
+    // Altitudes de l'égout et du faîtage : BD TOPO, sinon le LiDAR dans l'emprise.
+    const inside = [];
+    let i0 = Infinity, i1 = -Infinity, j0 = Infinity, j1 = -Infinity;
+    for (const [i, j] of ring) { i0 = Math.min(i0, i); i1 = Math.max(i1, i); j0 = Math.min(j0, j); j1 = Math.max(j1, j); }
+    const rgb = [0, 0, 0]; let nrgb = 0;
+    for (let j = Math.max(0, Math.floor(j0)); j <= Math.min(N - 1, Math.ceil(j1)); j++)
+      for (let i = Math.max(0, Math.floor(i0)); i <= Math.min(N - 1, Math.ceil(i1)); i++)
+        if (inRing(i, j, ring)) { inside.push(mns[idx(i, j)]); const c = orthoAt(i, j); rgb[0] += c[0]; rgb[1] += c[1]; rgb[2] += c[2]; nrgb++; }
+    inside.sort((a, b) => a - b);
+    const pct = (q) => inside.length ? inside[Math.min(inside.length - 1, Math.floor(q * inside.length))] : NaN;
+    let gnd = Infinity; for (const p of P) gnd = Math.min(gnd, sample(mnt, p[0] + HALF, p[1] + HALF));
+    let eave = props.altitude_minimale_toit ?? pct(0.1);
+    let ridge = props.altitude_maximale_toit ?? pct(0.95);
+    if (!Number.isFinite(eave)) eave = gnd + 3;
+    if (!Number.isFinite(ridge) || ridge < eave) ridge = eave;
+    eave = Math.max(eave, gnd + 2.2);
+    ridge = Math.min(Math.max(ridge, eave), eave + half * 1.4); // pente au plus ~55°
+    const pitched = ridge - eave > 0.4;
+    pitched ? gables++ : flats++;
+    const roofY = (p) => (pitched ? ridge - (ridge - eave) * Math.min(1, Math.abs(across(p) - wMid) / half) : eave) - base;
+
+    // Toit : deux pans (découpe par la ligne de faîtage), triangulés.
+    const roofCol = new THREE.Color().setRGB(...(nrgb ? rgb.map((v) => v / nrgb / 255) : [0.6, 0.35, 0.25]), THREE.SRGBColorSpace);
+    roofCol.offsetHSL(0, 0.04, 0.06);
+    const halves = pitched ? [clipHalf(P, (p) => across(p) - wMid), clipHalf(P, (p) => wMid - across(p))] : [P];
+    for (const poly of halves) {
+      if (poly.length < 3) continue;
+      const tri = THREE.ShapeUtils.triangulateShape(poly.map(([x, z]) => new THREE.Vector2(x, z)), []);
+      for (const t of tri) {
+        // Sens : face vers le haut.
+        const [a, b, c] = t.map((k) => poly[k]);
+        const cross = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+        for (const p of cross < 0 ? [a, b, c] : [a, c, b]) {
+          roof.pos.push(p[0], roofY(p) + 0.05, p[1]);
+          roof.uv.push(along(p), (pitched ? Math.abs(across(p) - wMid) : across(p)) * 1.2);
+          roof.col.push(roofCol.r, roofCol.g, roofCol.b);
+        }
+      }
+    }
+
+    // Murs : du sol nu jusqu'au toit, avec un sommet là où le faîtage coupe le contour (pignons).
+    const R = [];
+    for (let k = 0; k < P.length; k++) {
+      const a = P[k], b = P[(k + 1) % P.length]; R.push(a);
+      if (pitched) { const sa = across(a) - wMid, sb = across(b) - wMid; if ((sa > 0) !== (sb > 0) && sa !== 0) { const t = sa / (sa - sb); R.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]); } }
+    }
+    const usage = props.usage_1 || '';
+    const area = best.area;
+    const wallH = eave - gnd;
+    const mat = String(props.materiaux_des_murs ?? '');
+    const kind = usage === 'Agricole' || (usage === 'Indifférencié' && area > 350) ? 'boards'
+      : usage === 'Annexe' || area < 30 || wallH < 2.6 ? 'plain' : 'win';
+    const palette = mat.startsWith('1') ? STONE : PLASTER;
+    const wc = new THREE.Color(kind === 'boards' ? (area > 600 ? '#9aa0a3' : '#8a7560') : palette[Math.floor(rnd() * palette.length)]);
+    const W = walls[kind];
+    let run = 0;
+    for (let k = 0; k < R.length; k++) {
+      const a = R[k], b = R[(k + 1) % R.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L < 0.05) continue;
+      const ga = sample(mnt, a[0] + HALF, a[1] + HALF) - 0.4 - base, gb = sample(mnt, b[0] + HALF, b[1] + HALF) - 0.4 - base;
+      const ta = roofY(a), tb = roofY(b);
+      const bay = kind === 'win' ? 3 : 2, floor = 2.8;
+      // Les fenêtres partent du sol : v = hauteur au-dessus du sol nu le plus bas de l'emprise.
+      const vy = (y) => (y - (gnd - base)) / (kind === 'win' ? floor : 2);
+      const quad = [[a, ga], [b, gb], [a, ta], [a, ta], [b, gb], [b, tb]];
+      for (const [p, y] of quad) {
+        W.pos.push(p[0], y, p[1]);
+        W.uv.push((run + (p === b ? L : 0)) / bay, vy(y));
+        const ao = 0.72 + 0.28 * Math.min(1, Math.max(0, (y - ga) / 3)); // pied des murs plus sombre
+        W.col.push(wc.r * ao, wc.g * ao, wc.b * ao);
+      }
+      run += L;
+    }
+  }
+  const meshOf = ({ pos, uv, col }, material) => {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    g.computeVertexNormals();
+    const m = new THREE.Mesh(g, material); m.castShadow = true; m.receiveShadow = true; return m;
+  };
+  grp.add(meshOf(roof, new THREE.MeshLambertMaterial({ map: texTiles(), vertexColors: true, side: THREE.DoubleSide })));
+  grp.add(meshOf(walls.win, new THREE.MeshLambertMaterial({ map: texWindow(), vertexColors: true, side: THREE.DoubleSide })));
+  grp.add(meshOf(walls.plain, new THREE.MeshLambertMaterial({ map: texPlain(), vertexColors: true, side: THREE.DoubleSide })));
+  grp.add(meshOf(walls.boards, new THREE.MeshLambertMaterial({ map: texBoards(), vertexColors: true, side: THREE.DoubleSide })));
+
+  // ---------- Arbres ----------
+  const zones = [];
+  for (const f of vegZones) {
+    const nature = f.properties?.nature || '';
+    const polys = f.geometry?.type === 'MultiPolygon' ? f.geometry.coordinates : f.geometry?.type === 'Polygon' ? [f.geometry.coordinates] : [];
+    for (const p of polys) zones.push({ nature, ring: p[0].map(([e, n]) => [iOf(e), jOf(n)]) });
+  }
+  const natureAt = (i, j) => { for (const z of zones) if (inRing(i, j, z.ring)) return z.nature; return ''; };
+  const isConifer = (i, j) => { const n = natureAt(i, j); return /conif/i.test(n) ? !/mixte/i.test(n) || rnd() < 0.5 : false; };
+  const leaves = texLeaves();
+  const crownMats = new THREE.MeshLambertMaterial({ map: leaves, vertexColors: true });
+  const VARIANTS = 3;
+  const crownGeos = Array.from({ length: VARIANTS }, (_, k) => crownGeometry(k * 1.7));
+  const lists = Array.from({ length: VARIANTS + 1 }, () => []);
+  for (const t of tops) { const [i, j] = t; const k = isConifer(i, j) ? VARIANTS : (i * 31 + j * 17) % VARIANTS; lists[k].push(t); }
+  const trunkGeo = new THREE.CylinderGeometry(0.14, 0.22, 1, 7); trunkGeo.translate(0, 0.5, 0);
+  const trunks = new THREE.InstancedMesh(trunkGeo, new THREE.MeshLambertMaterial({ color: '#5a4836' }), tops.length);
+  trunks.castShadow = true;
+  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), p = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0);
+  let nt = 0, conifers = lists[VARIANTS].length;
+  lists.forEach((list, k) => {
+    if (!list.length) return;
+    const conifer = k === VARIANTS;
+    const mesh = new THREE.InstancedMesh(conifer ? coniferGeometry() : crownGeos[k], conifer ? new THREE.MeshLambertMaterial({ map: leaves, vertexColors: true, side: THREE.DoubleSide }) : crownMats, list.length);
+    mesh.castShadow = true; mesh.receiveShadow = true;
+    list.forEach(([i, j, h], n) => {
+      const g = mnt[idx(i, j)] - base;
+      const r = conifer ? Math.max(1.2, Math.min(3.5, h * 0.2)) : Math.max(1.6, Math.min(6.5, h * 0.38));
+      const ch = conifer ? h * 0.75 : Math.max(2, h * 0.55);
+      let c = new THREE.Color().setRGB(...orthoAt(i, j).map((v) => v / 255), THREE.SRGBColorSpace);
+      const hsl = c.getHSL({});
+      if (hsl.l > 0.42 || hsl.l < 0.05 || hsl.s < 0.08) c = new THREE.Color(conifer ? '#33482c' : '#55703c');
+      c.offsetHSL((rnd() - 0.5) * 0.04, 0.08 + (rnd() - 0.5) * 0.1, 0.1 + (rnd() - 0.5) * 0.08);
+      const rot = rnd() * 6.28; q.setFromAxisAngle(Y, rot);
+      const lean = 0.9 + rnd() * 0.2;
+      p.set(xOf(i), g + h - ch * (conifer ? 0.62 : 0.95), zOf(j)); sc.set(r * lean, conifer ? ch : ch, r / lean);
+      mesh.setMatrixAt(n, m4.compose(p, q, sc)); mesh.setColorAt(n, c);
+      p.set(xOf(i), g, zOf(j)); sc.set(Math.max(0.8, h / 12), Math.max(0.5, h - ch * (conifer ? 0.9 : 1.6)), Math.max(0.8, h / 12));
+      trunks.setMatrixAt(nt++, m4.compose(p, q, sc));
+    });
+    mesh.instanceColor.needsUpdate = true;
+    grp.add(mesh);
+  });
+  trunks.count = nt;
+  grp.add(trunks);
+  grp.userData = { gables, flats, trees: tops.length, conifers, zones: zones.length };
+  return grp;
+}
+
 async function main() {
-  const [mns, mnt, img, bats] = await Promise.all([
+  const [mns, mnt, img, bats, vegZones] = await Promise.all([
     bil('IGNF_LIDAR-HD_MNS_ELEVATION.ELEVATIONGRIDCOVERAGE.LAMB93'),
     bil('IGNF_LIDAR-HD_MNT_ELEVATION.ELEVATIONGRIDCOVERAGE.LAMB93'),
-    ortho(), buildings(),
+    ortho(), buildings(), vegetationZones(),
   ]);
-  status.textContent = 'Construction des trois versions…';
+  status.textContent = 'Construction des quatre versions…';
   await new Promise((r) => setTimeout(r, 30));
   fillMissing(mnt, null); fillMissing(mns, mnt);
   let base = Infinity; for (const v of mnt) if (v < base) base = v;
@@ -129,7 +406,7 @@ async function main() {
     const polys = f.geometry?.type === 'MultiPolygon' ? f.geometry.coordinates : f.geometry?.type === 'Polygon' ? [f.geometry.coordinates] : [];
     for (const p of polys) {
       const ring = p[0].map(([e, n]) => [iOf(e), jOf(n)]);
-      rings.push({ ring, h: f.properties.hauteur });
+      rings.push({ ring, h: f.properties.hauteur, props: f.properties });
       let i0 = Infinity, i1 = -Infinity, j0 = Infinity, j1 = -Infinity;
       for (const [i, j] of ring) { i0 = Math.min(i0, i); i1 = Math.max(i1, i); j0 = Math.min(j0, j); j1 = Math.max(j1, j); }
       for (let j = Math.max(0, Math.floor(j0)); j <= Math.min(N - 1, Math.ceil(j1)); j++)
@@ -247,10 +524,17 @@ async function main() {
     crowns.instanceColor.needsUpdate = true;
     v3.add(crowns, trunks);
     v3.userData.count = tops.length;
+    v3.userData.tops = tops;
+    v3.userData.px = px;
   }
+
+  // ---------- Version 4 : version 3 soignée ----------
+  const v4 = buildV4({ mns, mnt, base, img, px: v3.userData.px, tops: v3.userData.tops, rings, vegZones, groundTex: tex });
 
   // ---------- Scène ----------
   const renderer = new THREE.WebGLRenderer({ antialias: true });
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   renderer.setSize(innerWidth, innerHeight);
   document.body.prepend(renderer.domElement);
@@ -259,20 +543,27 @@ async function main() {
   scene.fog = new THREE.Fog('#9db8d6', 900, 2600);
   scene.add(new THREE.HemisphereLight('#dfeaff', '#5a5040', 1.3));
   const sun = new THREE.DirectionalLight('#fff4e0', 2.2); sun.position.set(-400, 500, 300); scene.add(sun);
+  // Ombres du soleil (version 4 seulement : les autres versions ne portent ni ne reçoivent d'ombre).
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(4096, 4096);
+  Object.assign(sun.shadow.camera, { left: -560, right: 560, top: 560, bottom: -560, near: 10, far: 2000 });
+  sun.shadow.bias = -0.0004;
+  sun.shadow.normalBias = 0.6;
+  sun.target.position.set(0, 0, 0); scene.add(sun.target);
   const camera = new THREE.PerspectiveCamera(55, innerWidth / innerHeight, 1, 6000);
   const cg = mnt[idx(500, 500)] - base;
   camera.position.set(-60, cg + 160, 420);
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.target.set(0, cg, 0); controls.maxPolarAngle = Math.PI * 0.47; controls.update();
-  const versions = [v1, v2, v3];
+  const versions = [v1, v2, v3, v4];
   versions.forEach((v, n) => { v.visible = n === 0; scene.add(v); });
   const buttons = [...document.querySelectorAll('#ui button')];
   const show = (n) => { versions.forEach((v, k) => { v.visible = k === n; }); buttons.forEach((b, k) => b.setAttribute('aria-pressed', String(k === n))); };
   buttons.forEach((b, n) => b.addEventListener('click', () => show(n)));
-  addEventListener('keydown', (e) => { if (['1', '2', '3'].includes(e.key)) show(Number(e.key) - 1); });
+  addEventListener('keydown', (e) => { if (['1', '2', '3', '4'].includes(e.key)) show(Number(e.key) - 1); });
   addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
   renderer.setAnimationLoop(() => { controls.update(); renderer.render(scene, camera); });
-  window.__essai = { buildings: rings.length, trees: v3.userData.count, show };
+  window.__essai = { buildings: rings.length, trees: v3.userData.count, show, camera, controls, v4: v4.userData };
   status.remove();
 }
 main().catch((e) => { status.textContent = `Échec du chargement : ${e.message}`; console.error(e); });
