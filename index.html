@@ -16,15 +16,22 @@
     <canvas id="view"></canvas>
 
     <section id="hud" aria-live="polite">
-      <div class="big"><span class="label">Altitude</span><span id="hud-alt">—</span></div>
-      <div class="big"><span class="label">Vitesse</span><span id="hud-speed">—</span></div>
-      <div class="allure"><button id="slower" type="button">Moins vite</button><span id="hud-allure">—</span><button id="faster" type="button">Plus vite</button></div>
-      <div><span class="label">Cap</span><span id="hud-heading">—</span></div>
-      <div><span class="label">Près de</span><span id="hud-place">—</span></div>
-      <div><span class="label">Destination</span><span id="hud-target">—</span></div>
-      <div id="hud-autopilot" hidden></div>
-      <div id="hud-view">Vue : devant</div>
-      <div id="hud-loading" hidden></div>
+      <div class="head">
+        <div class="big"><span class="label">Altitude</span><span id="hud-alt">—</span></div>
+        <div class="big"><span class="label">Vitesse</span><span id="hud-speed">—</span></div>
+        <button class="fold" type="button" aria-controls="hud-body" aria-expanded="true" aria-label="Réduire le tableau de bord" title="Réduire">▴</button>
+      </div>
+      <div id="hud-body" class="body">
+        <div class="allure"><button id="slower" type="button" aria-label="Moins vite" title="Moins vite (touche −)">−</button><span id="hud-allure">—</span><button id="faster" type="button" aria-label="Plus vite" title="Plus vite (touche +)">+</button></div>
+        <dl>
+          <dt>Cap</dt><dd id="hud-heading">—</dd>
+          <dt>Près de</dt><dd id="hud-place">—</dd>
+          <dt>Vers</dt><dd id="hud-target">—</dd>
+        </dl>
+        <div id="hud-autopilot" hidden></div>
+        <div id="hud-view">Vue : devant</div>
+        <div id="hud-loading" hidden></div>
+      </div>
     </section>
 
     <div id="labels" aria-hidden="true"></div>
@@ -33,13 +40,17 @@
     <div id="message" role="status" hidden></div>
 
     <aside id="panel">
-      <label for="dest">Destination</label>
-      <select id="dest"></select>
-      <button id="go" type="button">Y aller</button>
-      <label for="date">Date</label>
-      <input id="date" type="date" />
-      <label for="hour">Heure : <output id="hour-out" for="hour"></output></label>
-      <input id="hour" type="range" min="5" max="21.5" step="0.25" value="11" />
+      <div class="head">
+        <span class="title">Destination et heure</span>
+        <button class="fold" type="button" aria-controls="panel-body" aria-expanded="true" aria-label="Réduire le panneau destination et heure" title="Réduire">▴</button>
+      </div>
+      <div id="panel-body" class="body">
+        <label for="dest" class="sr">Destination</label>
+        <div class="row"><select id="dest"></select><button id="go" type="button">Y aller</button></div>
+        <div class="row"><label for="date" class="sr">Date</label><input id="date" type="date" />
+          <label for="hour" class="hour-label">Heure : <output id="hour-out" for="hour"></output></label></div>
+        <input id="hour" type="range" min="5" max="21.5" step="0.25" value="11"/>
+      </div>
       <p id="panel-note" hidden></p>
     </aside>
 
@@ -59,6 +70,7 @@
           <tr><th>i</th><td>Noms des lieux</td></tr>
           <tr><th>m</th><td>Carte</td></tr>
           <tr><th>h</th><td>Affichage immersif (rien que le paysage)</td></tr>
+          <tr><th>Boutons ▴ et ▾</th><td>Réduire ou agrandir les cadres d'informations</td></tr>
           <tr><th>Barre d'espace</th><td>Pause</td></tr>
         </table>
         <p>Pour se laisser porter : choisir une destination à droite, puis « Y aller ». Une flèche gauche ou droite reprend la main.</p>
@@ -73,7 +85,7 @@
       <p>Un vol calme, en planeur, au-dessus du massif. Le planeur ne perd jamais d'altitude et évite tout seul le relief.</p>
       <p>Au clavier, les flèches agissent comme un manche d'avion : flèche haut pour piquer, flèche bas pour cabrer.</p>
       <p>Vitesse : touches + et −. Vues : pavé numérique 8 devant, 4 gauche, 6 droite, 2 arrière, 0 dessous. Touche i : noms des lieux. Touche m : carte. Touche h : rien que le paysage. Barre d'espace : pause. Le bouton « ? » rappelle tout cela.</p>
-      <p>Choisissez un lieu à droite et « Y aller » pour vous laisser porter.</p>
+      <p>Choisissez un lieu à droite et « Y aller » pour vous laisser porter. Les petits boutons ▴ réduisent les cadres d'informations.</p>
       <button id="takeoff" type="button">Décoller</button>
     </div>
 

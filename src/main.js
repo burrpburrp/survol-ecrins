@@ -10,6 +10,7 @@ import { loadPlaces, nearestPlace } from './ui/places.js';
 import { createHud } from './ui/hud.js';
 import { createControls, VIEWS } from './ui/controls.js';
 import { createPanel } from './ui/panel.js';
+import { makeFoldable } from './ui/fold.js';
 import { createDebugPanel } from './ui/debug.js';
 import { loadLabels, pickLabels, createLabelLayer } from './ui/labels.js';
 import { createMinimap, formatKm } from './ui/minimap.js';
@@ -99,6 +100,9 @@ let visible = [];
 let loading = 0;
 let lastTiles = -Infinity;
 let last = performance.now();
+
+makeFoldable(document.getElementById('hud'), { key: 'survol.replie.hud', name: 'le tableau de bord' });
+makeFoldable(document.getElementById('panel'), { key: 'survol.replie.panneau', name: 'le panneau destination et heure' });
 
 const panel = createPanel({
   places,
