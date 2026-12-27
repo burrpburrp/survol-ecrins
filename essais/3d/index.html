@@ -1,0 +1,276 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Essai 3D : bâtiments et arbres (Richebourg)</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0d1520; color: #f4f6fa; font: 16px system-ui, "Segoe UI", sans-serif; }
+  canvas { display: block; }
+  #ui { position: fixed; top: 12px; left: 12px; background: rgba(8, 14, 24, 0.75); border-radius: 12px; padding: 12px 14px; max-width: 360px; }
+  #ui h1 { font-size: 1.05rem; margin: 0 0 8px; }
+  #ui button { display: block; width: 100%; margin: 6px 0; padding: 8px 10px; font: inherit; text-align: left; border-radius: 8px; border: 1px solid rgba(255,255,255,.3); background: transparent; color: #fff; cursor: pointer; }
+  #ui button[aria-pressed="true"] { background: #2f6fd6; border-color: #2f6fd6; }
+  #ui small { display: block; color: #b9c4d6; margin-top: 2px; }
+  #ui p { margin: 8px 0 0; font-size: .85rem; color: #b9c4d6; line-height: 1.4; }
+  #status { position: fixed; inset: 0; display: grid; place-content: center; font-size: 1.2rem; background: rgba(8,14,24,.85); }
+  #credits { position: fixed; right: 10px; bottom: 8px; font-size: .8rem; background: rgba(8,14,24,.6); padding: 3px 8px; border-radius: 6px; }
+</style>
+<script type="importmap">{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+} }</script>
+</head>
+<body>
+<div id="ui">
+  <h1>Essai 3D : Richebourg (52)</h1>
+  <button data-v="0" aria-pressed="true">1. Aujourd'hui<small>relief LiDAR de surface : toits et arbres « moulés »</small></button>
+  <button data-v="1" aria-pressed="false">2. Bâtiments + arbres arrondis (piste A)<small>murs BD TOPO, toits LiDAR, sol nu, arbres lissés</small></button>
+  <button data-v="2" aria-pressed="false">3. Bâtiments + arbres en 3D (piste B)<small>chaque cime LiDAR devient un arbre</small></button>
+  <p>Glisser : tourner · clic droit : déplacer · molette : zoom. Touches 1, 2, 3 pour changer de version.</p>
+</div>
+<div id="status">Chargement des données IGN…</div>
+<div id="credits">© IGN — cartes.gouv.fr (LiDAR HD, BD ORTHO, BD TOPO)</div>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+// ---------- Zone : 1 km autour de l'église de Richebourg ----------
+const LAT = 48.0208, LON = 5.0605, HALF = 500, STEP = 1; // m
+const N = HALF * 2 / STEP + 1; // 1001 points par côté
+function toL93(lat, lon) {
+  const e = 0.0818191910428158, n = 0.725607765053267, C = 11754255.426096, xs = 700000, ys = 12655612.049876;
+  const p = lat * Math.PI / 180, s = Math.sin(p);
+  const l = Math.log(Math.tan(Math.PI / 4 + p / 2) * Math.pow((1 - e * s) / (1 + e * s), e / 2));
+  const R = C * Math.exp(-n * l), g = n * (lon - 3) * Math.PI / 180;
+  return [xs + R * Math.sin(g), ys - R * Math.cos(g)];
+}
+const [CE, CN] = toL93(LAT, LON);
+const E0 = Math.round(CE) - HALF, N1 = Math.round(CN) + HALF; // coin nord-ouest
+// BBOX WMS : bords extérieurs des pixels (centres alignés sur la grille de 1 m)
+const bbox = [E0 - STEP / 2, N1 - 2 * HALF - STEP / 2, E0 + 2 * HALF + STEP / 2, N1 + STEP / 2].join(',');
+const WMS = 'https://data.geopf.fr/wms-r/wms?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&STYLES=&CRS=EPSG:2154';
+const status = document.getElementById('status');
+
+async function bil(layer) {
+  const r = await fetch(`${WMS}&LAYERS=${layer}&BBOX=${bbox}&WIDTH=${N}&HEIGHT=${N}&FORMAT=image/x-bil;bits=32`);
+  const b = await r.arrayBuffer();
+  if (b.byteLength !== N * N * 4) throw new Error('relief : taille inattendue');
+  return new Float32Array(b);
+}
+async function ortho() {
+  const r = await fetch(`${WMS}&LAYERS=ORTHOIMAGERY.ORTHOPHOTOS&BBOX=${E0},${N1 - 2 * HALF},${E0 + 2 * HALF},${N1}&WIDTH=2048&HEIGHT=2048&FORMAT=image/jpeg`);
+  return createImageBitmap(await r.blob(), { imageOrientation: 'none' });
+}
+async function buildings() {
+  const u = `https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&TYPENAMES=BDTOPO_V3:batiment&COUNT=5000&OUTPUTFORMAT=application/json&SRSNAME=EPSG:2154&BBOX=${E0},${N1 - 2 * HALF},${E0 + 2 * HALF},${N1},urn:ogc:def:crs:EPSG::2154`;
+  return (await (await fetch(u)).json()).features || [];
+}
+
+// Grille : i vers l'est, j vers le sud. Repère local : x = est, z = sud, y = altitude - base.
+const idx = (i, j) => j * N + i;
+const xOf = (i) => -HALF + i * STEP, zOf = (j) => -HALF + j * STEP;
+const iOf = (e) => (e - E0) / STEP, jOf = (n) => (N1 - n) / STEP;
+function sample(g, fi, fj) { // bilinéaire
+  const i = Math.max(0, Math.min(N - 1.001, fi)), j = Math.max(0, Math.min(N - 1.001, fj));
+  const i0 = Math.floor(i), j0 = Math.floor(j), u = i - i0, v = j - j0;
+  return (g[idx(i0, j0)] * (1 - u) + g[idx(i0 + 1, j0)] * u) * (1 - v) + (g[idx(i0, j0 + 1)] * (1 - u) + g[idx(i0 + 1, j0 + 1)] * u) * v;
+}
+function fillMissing(g, fallback) { for (let k = 0; k < g.length; k++) if (!(g[k] > -500)) g[k] = fallback ? fallback[k] : 0; }
+function blur(src, mask, radius) { // flou séparable (boîte ×2 ≈ gauss), seulement là où mask
+  let a = Float32Array.from(src), b = new Float32Array(src.length);
+  for (let pass = 0; pass < 2; pass++) {
+    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { let s = 0, c = 0; for (let d = -radius; d <= radius; d++) { const ii = i + d; if (ii >= 0 && ii < N) { s += a[idx(ii, j)]; c++; } } b[idx(i, j)] = s / c; }
+    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { let s = 0, c = 0; for (let d = -radius; d <= radius; d++) { const jj = j + d; if (jj >= 0 && jj < N) { s += b[idx(i, jj)]; c++; } } a[idx(i, j)] = s / c; }
+  }
+  if (mask) for (let k = 0; k < a.length; k++) if (!mask[k]) a[k] = src[k];
+  return a;
+}
+
+// Maillage d'une grille d'altitudes (sous-échantillonnée d'un facteur s), texture photo drapée.
+function gridMesh(h, s, base, material) {
+  const m = Math.floor((N - 1) / s) + 1;
+  const pos = new Float32Array(m * m * 3), uv = new Float32Array(m * m * 2), index = [];
+  for (let j = 0; j < m; j++) for (let i = 0; i < m; i++) {
+    const k = j * m + i, gi = Math.min(i * s, N - 1), gj = Math.min(j * s, N - 1);
+    pos.set([xOf(gi), h[idx(gi, gj)] - base, zOf(gj)], k * 3);
+    uv.set([gi / (N - 1), gj / (N - 1)], k * 2);
+    if (i < m - 1 && j < m - 1) index.push(k, k + m, k + 1, k + 1, k + m, k + m + 1);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  g.setIndex(index);
+  g.computeVertexNormals();
+  return new THREE.Mesh(g, material);
+}
+
+// Point dans polygone (anneaux en coordonnées de grille)
+function inRing(x, y, ring) { let c = false; for (let a = 0, b = ring.length - 1; a < ring.length; b = a++) { const [xa, ya] = ring[a], [xb, yb] = ring[b]; if ((ya > y) !== (yb > y) && x < (xb - xa) * (y - ya) / (yb - ya) + xa) c = !c; } return c; }
+
+async function main() {
+  const [mns, mnt, img, bats] = await Promise.all([
+    bil('IGNF_LIDAR-HD_MNS_ELEVATION.ELEVATIONGRIDCOVERAGE.LAMB93'),
+    bil('IGNF_LIDAR-HD_MNT_ELEVATION.ELEVATIONGRIDCOVERAGE.LAMB93'),
+    ortho(), buildings(),
+  ]);
+  status.textContent = 'Construction des trois versions…';
+  await new Promise((r) => setTimeout(r, 30));
+  fillMissing(mnt, null); fillMissing(mns, mnt);
+  let base = Infinity; for (const v of mnt) if (v < base) base = v;
+
+  const tex = new THREE.Texture(img); tex.flipY = false; tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8; tex.needsUpdate = true;
+  const groundMat = new THREE.MeshLambertMaterial({ map: tex });
+
+  // --- masque des bâtiments (grille 1 m) ---
+  const isBat = new Uint8Array(N * N);
+  const rings = [];
+  for (const f of bats) {
+    const polys = f.geometry?.type === 'MultiPolygon' ? f.geometry.coordinates : f.geometry?.type === 'Polygon' ? [f.geometry.coordinates] : [];
+    for (const p of polys) {
+      const ring = p[0].map(([e, n]) => [iOf(e), jOf(n)]);
+      rings.push({ ring, h: f.properties.hauteur });
+      let i0 = Infinity, i1 = -Infinity, j0 = Infinity, j1 = -Infinity;
+      for (const [i, j] of ring) { i0 = Math.min(i0, i); i1 = Math.max(i1, i); j0 = Math.min(j0, j); j1 = Math.max(j1, j); }
+      for (let j = Math.max(0, Math.floor(j0)); j <= Math.min(N - 1, Math.ceil(j1)); j++)
+        for (let i = Math.max(0, Math.floor(i0)); i <= Math.min(N - 1, Math.ceil(i1)); i++)
+          if (inRing(i, j, ring)) isBat[idx(i, j)] = 1;
+    }
+  }
+  // Hauteur des objets hors bâtiments = végétation (et quelques murets).
+  const veg = new Float32Array(N * N), isVeg = new Uint8Array(N * N);
+  for (let k = 0; k < veg.length; k++) { const d = mns[k] - mnt[k]; if (!isBat[k] && d > 1.5) { veg[k] = d; isVeg[k] = 1; } }
+
+  // ---------- Version 1 : aujourd'hui (surface LiDAR, pas de 2 m comme en vol à mi-distance) ----------
+  const v1 = new THREE.Group();
+  v1.add(gridMesh(mns, 2, base, groundMat));
+
+  // ---------- Bâtiments : murs verticaux BD TOPO + toits pris dans le LiDAR ----------
+  function buildingsGroup() {
+    const grp = new THREE.Group();
+    // Toits : cellules de la grille MNS à l'intérieur des emprises, au pas de 1 m.
+    const pos = [], uv = [], index = [];
+    const vid = new Int32Array(N * N).fill(-1);
+    const roofH = (i, j) => mns[idx(i, j)];
+    const vert = (i, j) => { const k = idx(i, j); if (vid[k] < 0) { vid[k] = pos.length / 3; pos.push(xOf(i), roofH(i, j) - base, zOf(j)); uv.push(i / (N - 1), j / (N - 1)); } return vid[k]; };
+    for (let j = 0; j < N - 1; j++) for (let i = 0; i < N - 1; i++) {
+      if (isBat[idx(i, j)] && isBat[idx(i + 1, j)] && isBat[idx(i, j + 1)] && isBat[idx(i + 1, j + 1)]) {
+        const a = vert(i, j), b = vert(i + 1, j), c = vert(i, j + 1), d = vert(i + 1, j + 1);
+        index.push(a, c, b, b, c, d);
+      }
+    }
+    const rg = new THREE.BufferGeometry();
+    rg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    rg.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    rg.setIndex(index); rg.computeVertexNormals();
+    grp.add(new THREE.Mesh(rg, new THREE.MeshLambertMaterial({ map: tex })));
+    // Murs : le long de chaque côté d'emprise, du sol nu au toit (LiDAR pris 1 m à l'intérieur).
+    const wp = [], wc = [];
+    const wallCol = new THREE.Color('#d9cfbf'), wallShade = new THREE.Color('#a89c8a');
+    for (const { ring } of rings) {
+      // sens : centre de gravité pour trouver « l'intérieur »
+      let cx = 0, cy = 0; for (const [i, j] of ring) { cx += i; cy += j; } cx /= ring.length; cy /= ring.length;
+      for (let a = 0; a < ring.length - 1; a++) {
+        const [i1, j1] = ring[a], [i2, j2] = ring[a + 1];
+        const len = Math.hypot(i2 - i1, j2 - j1); if (len < 0.2) continue;
+        const steps = Math.max(1, Math.round(len));
+        // normale vers l'intérieur
+        let nx = -(j2 - j1) / len, ny = (i2 - i1) / len; if ((cx - i1) * nx + (cy - j1) * ny < 0) { nx = -nx; ny = -ny; }
+        for (let s = 0; s < steps; s++) {
+          const t0 = s / steps, t1 = (s + 1) / steps;
+          const pa = [i1 + (i2 - i1) * t0, j1 + (j2 - j1) * t0], pb = [i1 + (i2 - i1) * t1, j1 + (j2 - j1) * t1];
+          const topA = sample(mns, pa[0] + nx * 1.0, pa[1] + ny * 1.0), topB = sample(mns, pb[0] + nx * 1.0, pb[1] + ny * 1.0);
+          const botA = sample(mnt, pa[0], pa[1]) - 0.3, botB = sample(mnt, pb[0], pb[1]) - 0.3;
+          const A = [xOf(pa[0]), zOf(pa[1])], B = [xOf(pb[0]), zOf(pb[1])];
+          wp.push(A[0], botA - base, A[1], B[0], botB - base, B[1], A[0], topA - base, A[1],
+                  A[0], topA - base, A[1], B[0], botB - base, B[1], B[0], topB - base, B[1]);
+          for (let q = 0; q < 6; q++) { const c = q === 0 || q === 1 || q === 4 ? wallShade : wallCol; wc.push(c.r, c.g, c.b); }
+        }
+      }
+    }
+    const wg = new THREE.BufferGeometry();
+    wg.setAttribute('position', new THREE.Float32BufferAttribute(wp, 3));
+    wg.setAttribute('color', new THREE.Float32BufferAttribute(wc, 3));
+    wg.computeVertexNormals();
+    grp.add(new THREE.Mesh(wg, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })));
+    return grp;
+  }
+
+  // ---------- Version 2 : sol nu + bâtiments + arbres arrondis (piste A) ----------
+  const v2 = new THREE.Group();
+  {
+    // Végétation lissée (couronnes arrondies) ajoutée au sol nu ; les bâtiments restent au sol (ils ont leurs volumes).
+    const soft = blur(veg, null, 2);
+    const h2 = new Float32Array(N * N);
+    for (let k = 0; k < h2.length; k++) h2[k] = mnt[k] + (isBat[k] ? 0 : soft[k] * 1.05);
+    v2.add(gridMesh(h2, 1, base, groundMat));
+    v2.add(buildingsGroup());
+  }
+
+  // ---------- Version 3 : sol nu + bâtiments + arbres en 3D (piste B) ----------
+  const v3 = new THREE.Group();
+  {
+    v3.add(gridMesh(mnt, 2, base, groundMat));
+    v3.add(buildingsGroup());
+    // Cimes : maxima locaux de la végétation lissée, dans une fenêtre de 5 m.
+    const soft = blur(veg, null, 1);
+    const tops = [];
+    const W = 2;
+    for (let j = W; j < N - W; j += 1) for (let i = W; i < N - W; i += 1) {
+      const v = soft[idx(i, j)]; if (v < 3) continue;
+      let best = true;
+      for (let dj = -W; dj <= W && best; dj++) for (let di = -W; di <= W; di++) { if ((di || dj) && soft[idx(i + di, j + dj)] > v) { best = false; break; } }
+      if (best) tops.push([i, j, veg[idx(i, j)] || v]);
+    }
+    // Couleur des cimes : pixel de la photo
+    const cv = new OffscreenCanvas(img.width, img.height); const cx = cv.getContext('2d'); cx.drawImage(img, 0, 0);
+    const px = cx.getImageData(0, 0, img.width, img.height).data;
+    const colAt = (i, j) => { const x = Math.min(img.width - 1, Math.round(i / (N - 1) * (img.width - 1))), y = Math.min(img.height - 1, Math.round(j / (N - 1) * (img.height - 1))); const o = (y * img.width + x) * 4; return new THREE.Color().setRGB(px[o] / 255, px[o + 1] / 255, px[o + 2] / 255, THREE.SRGBColorSpace); };
+    const crownGeo = new THREE.IcosahedronGeometry(1, 2);
+    const trunkGeo = new THREE.CylinderGeometry(0.12, 0.18, 1, 6); trunkGeo.translate(0, 0.5, 0);
+    const crowns = new THREE.InstancedMesh(crownGeo, new THREE.MeshLambertMaterial({ vertexColors: false }), tops.length);
+    const trunks = new THREE.InstancedMesh(trunkGeo, new THREE.MeshLambertMaterial({ color: '#4a3a2a' }), tops.length);
+    const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), p = new THREE.Vector3();
+    tops.forEach(([i, j, h], n) => {
+      const g = mnt[idx(i, j)] - base, r = Math.max(1.2, Math.min(5, h * 0.28)), ch = Math.max(1.5, h * 0.45);
+      const c = colAt(i, j).multiplyScalar(1.15);
+      p.set(xOf(i), g + h - ch * 0.9, zOf(j)); sc.set(r, ch, r); q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), (i * 7 + j * 13) % 6);
+      crowns.setMatrixAt(n, m4.compose(p, q, sc)); crowns.setColorAt(n, c);
+      p.set(xOf(i), g, zOf(j)); sc.set(1, Math.max(0.5, h - ch * 1.5), 1);
+      trunks.setMatrixAt(n, m4.compose(p, q, sc));
+    });
+    crowns.instanceColor.needsUpdate = true;
+    v3.add(crowns, trunks);
+    v3.userData.count = tops.length;
+  }
+
+  // ---------- Scène ----------
+  const renderer = new THREE.WebGLRenderer({ antialias: true });
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  renderer.setSize(innerWidth, innerHeight);
+  document.body.prepend(renderer.domElement);
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color('#9db8d6');
+  scene.fog = new THREE.Fog('#9db8d6', 900, 2600);
+  scene.add(new THREE.HemisphereLight('#dfeaff', '#5a5040', 1.3));
+  const sun = new THREE.DirectionalLight('#fff4e0', 2.2); sun.position.set(-400, 500, 300); scene.add(sun);
+  const camera = new THREE.PerspectiveCamera(55, innerWidth / innerHeight, 1, 6000);
+  const cg = mnt[idx(500, 500)] - base;
+  camera.position.set(-60, cg + 160, 420);
+  const controls = new OrbitControls(camera, renderer.domElement);
+  controls.target.set(0, cg, 0); controls.maxPolarAngle = Math.PI * 0.47; controls.update();
+  const versions = [v1, v2, v3];
+  versions.forEach((v, n) => { v.visible = n === 0; scene.add(v); });
+  const buttons = [...document.querySelectorAll('#ui button')];
+  const show = (n) => { versions.forEach((v, k) => { v.visible = k === n; }); buttons.forEach((b, k) => b.setAttribute('aria-pressed', String(k === n))); };
+  buttons.forEach((b, n) => b.addEventListener('click', () => show(n)));
+  addEventListener('keydown', (e) => { if (['1', '2', '3'].includes(e.key)) show(Number(e.key) - 1); });
+  addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
+  renderer.setAnimationLoop(() => { controls.update(); renderer.render(scene, camera); });
+  window.__essai = { buildings: rings.length, trees: v3.userData.count, show };
+  status.remove();
+}
+main().catch((e) => { status.textContent = `Échec du chargement : ${e.message}`; console.error(e); });
+</script>
+</body>
+</html>
