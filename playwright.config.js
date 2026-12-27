@@ -16,8 +16,8 @@ export default defineConfig({
     },
   },
   webServer: {
-    command: 'npx vite build && npx vite preview --port 4173 --strictPort',
-    url: 'http://localhost:4173',
+    command: 'npm run build && npx vite preview --outDir dist --port 4173 --strictPort',
+    url: 'http://localhost:4173/ecrins/',
     reuseExistingServer: false,
     timeout: 120_000,
   },

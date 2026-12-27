@@ -1,4 +1,4 @@
-"""Fabrique public/data/labels.json : noms affichés à l'écran (touche i).
+"""Fabrique sites/ecrins/public/data/labels.json : noms affichés à l'écran (touche i).
 
 Source : Overture Maps (thèmes base et divisions) et refuges OpenStreetMap (refuges-osm.json), lus directement sur S3 sans compte.
 Les thèmes base et divisions viennent d'OpenStreetMap (licence ODbL) : « © contributeurs OpenStreetMap ».
@@ -92,6 +92,6 @@ json.dump({
     'source': f'Overture Maps {RELEASE} ; © contributeurs OpenStreetMap (ODbL)',
     'fields': ['nom', 'genre', 'altitude', 'lat', 'lon', 'portee_km'],
     'labels': labels,
-}, open('public/data/labels.json', 'w'), ensure_ascii=False, separators=(',', ':'))
+}, open('sites/ecrins/public/data/labels.json', 'w'), ensure_ascii=False, separators=(',', ':'))
 from collections import Counter
 print(len(labels), Counter(p[1] for p in labels))

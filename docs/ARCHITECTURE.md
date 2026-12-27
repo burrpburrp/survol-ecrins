@@ -29,7 +29,9 @@ L'origine est au centre de la zone, près de la Meije. Les conversions WGS84 ↔
 | `src/flight/` | Modèle de vol du planeur et pilote automatique |
 | `src/sun/` | Position du soleil selon la date et l'heure |
 | `src/ui/` | Affichage tête haute, panneau, commandes, noms des lieux, carte |
-| `src/main.js` | Assemblage et boucle d'animation |
+| `src/flight/app.js` | Cœur du vol commun aux sites : assemblage et boucle d'animation (`startFlight(site)`) |
+| `src/sites/` | Un fichier par site (`ecrins.js`, `france.js`) : départ, destinations, noms des lieux |
+| `sites/<site>/` | Page HTML de chaque site (et `public/` pour ses données) |
 
 ### Carrés de terrain (`src/tiles/`)
 
@@ -67,8 +69,10 @@ Le terrain est un **arbre de carrés emboîtés** (quadtree). La racine fait 131
 Les services de l'IGN couvrent toute la France. Pour une autre zone :
 
 1. Changer le centre du repère et la racine du quadtree (`src/geo/frame.js` : `ROOT`, `ZONE`).
-2. Refaire `public/data/places.json` (les destinations du panneau) et `public/data/labels.json` (bbox en tête de `scripts/lieux/extraire.py`).
-3. Choisir le point de départ dans `src/main.js`.
+2. Refaire `sites/ecrins/public/data/places.json` (les destinations du panneau) et `sites/ecrins/public/data/labels.json` (bbox en tête de `scripts/lieux/extraire.py`).
+3. Choisir le point de départ dans `src/sites/ecrins.js`.
+
+Le site France (`src/sites/france.js`) montre une autre voie : le départ est choisi sur une carte et le vol n'a pas de limite fixe.
 
 ## Tests
 

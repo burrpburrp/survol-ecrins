@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { loadPlaces, nearestPlace } from '../src/ui/places.js';
 import { toLocal } from '../src/geo/frame.js';
 
-const json = JSON.parse(readFileSync(new URL('../public/data/places.json', import.meta.url), 'utf8'));
+const json = JSON.parse(readFileSync(new URL('../sites/ecrins/public/data/places.json', import.meta.url), 'utf8'));
 const fakeFetch = async (url) => ({ ok: true, json: async () => json, url });
 
 describe('lieux', () => {

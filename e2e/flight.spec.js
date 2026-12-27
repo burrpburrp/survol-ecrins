@@ -26,7 +26,7 @@ function collectErrors(page) {
 test('vol de base avec relief simulé', async ({ page, context }) => {
   await fakeIgn(context);
   const errors = collectErrors(page);
-  await page.goto('/?stride=16'); // maillage allégé : le navigateur de test dessine sans carte graphique
+  await page.goto('/ecrins/?stride=16'); // maillage allégé : le navigateur de test dessine sans carte graphique
   await expect(page.getByText('© IGN — cartes.gouv.fr')).toBeVisible();
 
   await page.getByRole('button', { name: 'Décoller' }).click();
@@ -49,7 +49,7 @@ test('vol de base avec relief simulé', async ({ page, context }) => {
 
 test('IGN indisponible : la page reste utilisable', async ({ page, context }) => {
   await fakeIgn(context, { status: 503 });
-  await page.goto('/?stride=16'); // maillage allégé : le navigateur de test dessine sans carte graphique
+  await page.goto('/ecrins/?stride=16'); // maillage allégé : le navigateur de test dessine sans carte graphique
   await page.getByRole('button', { name: 'Décoller' }).click();
   // Ligne discrète dans le panneau de droite, pas de bandeau au milieu de l'écran.
   await expect(page.locator('#panel-note')).toHaveText(/Relief en partie indisponible/, { timeout: 20_000 });
@@ -71,7 +71,7 @@ test('?debug&ortho=wmts : panneau de mesure et orthophoto en tuiles WMTS', async
     return route.fulfill({ status: 200, body: ortho, contentType: 'image/jpeg' });
   });
   const errors = collectErrors(page);
-  await page.goto('/?stride=16&debug&ortho=wmts');
+  await page.goto('/ecrins/?stride=16&debug&ortho=wmts');
   await page.getByRole('button', { name: 'Décoller' }).click();
   await expect(page.locator('#debug')).toContainText('WMTS (grille PM)', { timeout: 10_000 });
   await expect(page.locator('#debug')).toContainText(/Orthophoto, moyenne : \d+ ms/, { timeout: 20_000 });
@@ -82,7 +82,7 @@ test('?debug&ortho=wmts : panneau de mesure et orthophoto en tuiles WMTS', async
 test('phase 1 bis : commandes clavier, allures et vues', async ({ page, context }) => {
   await fakeIgn(context);
   const errors = collectErrors(page);
-  await page.goto('/?stride=16');
+  await page.goto('/ecrins/?stride=16');
   await page.getByRole('button', { name: 'Décoller' }).click();
 
   // Flèche haut : le nez baisse (comme un manche d'avion).
@@ -110,7 +110,7 @@ test('phase 1 bis : commandes clavier, allures et vues', async ({ page, context 
 test('phase 1 bis : noms des lieux (i), carte (m) et distance', async ({ page, context }) => {
   await fakeIgn(context);
   const errors = collectErrors(page);
-  await page.goto('/?stride=16');
+  await page.goto('/ecrins/?stride=16');
   await page.getByRole('button', { name: 'Décoller' }).click();
   await expect.poll(() => page.evaluate(() => window.__sim.labelCount()), { timeout: 10_000 }).toBeGreaterThan(1000);
 
@@ -135,7 +135,7 @@ test('phase 1 bis : noms des lieux (i), carte (m) et distance', async ({ page, c
 test('pause, aide « ? », affichage immersif, plus de grosses flèches', async ({ page, context }) => {
   await fakeIgn(context);
   const errors = collectErrors(page);
-  await page.goto('/?stride=16');
+  await page.goto('/ecrins/?stride=16');
   await page.getByRole('button', { name: 'Décoller' }).click();
   await expect(page.locator('#controls')).toHaveCount(0);
 
@@ -172,7 +172,7 @@ test('pause, aide « ? », affichage immersif, plus de grosses flèches', async 
 test('cadres réductibles : ▴ replie, ▾ rouvre, état gardé', async ({ page, context }) => {
   await fakeIgn(context);
   const errors = collectErrors(page);
-  await page.goto('/?stride=16');
+  await page.goto('/ecrins/?stride=16');
   await page.getByRole('button', { name: 'Décoller' }).click();
 
   await page.getByRole('button', { name: 'Réduire le tableau de bord' }).click();
