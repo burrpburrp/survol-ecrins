@@ -1,6 +1,13 @@
 // Matériau du terrain : orthophoto, éclairage de Lambert par le soleil, ciel ambiant, brume d'altitude.
 import * as THREE from 'three';
 
+/**
+ * Couleur de la mer sur les orthophotos IGN à petite échelle (sRGB). À grande échelle, l'IGN rend la mer
+ * proche des côtes en blanc pur (la photo s'arrête au trait de côte) : le shader la repeint avec ce bleu.
+ */
+export const SEA_SRGB = [10, 59, 89];
+const toLinear = (c) => { const v = c / 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
+
 /** Uniformes partagés par tous les carrés (le soleil, la brume, la caméra). */
 export const sharedUniforms = {
   uSun: { value: new THREE.Vector3(0, 1, 0) },
@@ -9,6 +16,7 @@ export const sharedUniforms = {
   uFogCol: { value: new THREE.Vector3(0.45, 0.55, 0.7) },
   uFogDen: { value: 1 / 70000 },
   uCam: { value: new THREE.Vector3() },
+  uSea: { value: new THREE.Vector3(...SEA_SRGB.map(toLinear)) },
 };
 
 const vertexShader = /* glsl */ `
@@ -30,7 +38,8 @@ const fragmentShader = /* glsl */ `
 #include <common>
 #include <logdepthbuf_pars_fragment>
 uniform sampler2D uOrtho;
-uniform vec3 uSun, uSunCol, uAmb, uFogCol, uCam;
+uniform vec3 uSun, uSunCol, uAmb, uFogCol, uCam, uSea;
+const float SEA_MAX_H = 3.0; // m : la mer vaut 0 (SRTM) ; neige et glaciers sont bien plus haut
 uniform float uFogDen;
 varying vec2 vUv;
 varying vec3 vW;
@@ -38,7 +47,10 @@ varying vec3 vN;
 void main() {
   #include <logdepthbuf_fragment>
   vec3 n = normalize(vN);
-  vec3 c = texture2D(uOrtho, vUv).rgb * 0.95;
+  vec3 t = texture2D(uOrtho, vUv).rgb;
+  // Blanc pur au niveau de la mer : trou de l'orthophoto en mer près des côtes, repeint en bleu.
+  if (vW.y < SEA_MAX_H && min(min(t.r, t.g), t.b) > 0.98) t = uSea;
+  vec3 c = t * 0.95;
   float ndl = max(dot(n, uSun), 0.0);
   vec3 col = c * (uSunCol * ndl + uAmb * (0.55 + 0.45 * n.y));
   // Perspective aérienne : l'air est plus fin en altitude (échelle de hauteur 7 500 m).
