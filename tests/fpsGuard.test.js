@@ -24,4 +24,8 @@ describe('createFpsGuard', () => {
     const g = createFpsGuard();
     expect(run(g, 5, 60000, 0, false)).toBe(false);
   });
+  test('page ralentie par le navigateur (une image toutes les quelques secondes) : on ne coupe pas', () => {
+    const g = createFpsGuard();
+    expect(run(g, 0.3, 120000)).toBe(false);
+  });
 });

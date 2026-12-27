@@ -272,6 +272,7 @@ export async function startFlight(site) {
     isPaused: () => paused,
     glider, autopilot: ap, tiles, queue, source, toggles, visibleCount: () => visible.length, progress: () => progress,
     treeCount: () => renderer.treeCount, treesVisible: () => renderer.treesVisible,
+    setTreesVisible: (on) => renderer.setTreesVisible(on),
     labelCount: () => labels.length, shownLabels: () => shownLabels.map((l) => l.label.name),
   };
 }
