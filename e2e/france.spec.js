@@ -28,6 +28,14 @@ async function fakeIgn(context) {
     const url = decodeURIComponent(route.request().url());
     if (/geocodage/.test(url)) return route.fulfill({ status: 200, body: '{"features":[]}', contentType: 'application/json', headers: cors });
     if (/x-bil/.test(url)) return route.fulfill({ status: 200, body: relief, contentType: 'image/x-bil;bits=32', headers: cors });
+    if (/wfs/.test(url)) {
+      // Un bâtiment de 20 m au centre de chaque carré demandé.
+      const [x0, y0, x1, y1] = url.match(/BBOX=([^&]+)/)[1].split(',').map(Number);
+      const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+      const ring = [[cx - 10, cy + 10], [cx + 10, cy + 10], [cx + 10, cy - 10], [cx - 10, cy - 10], [cx - 10, cy + 10]];
+      const body = JSON.stringify({ type: 'FeatureCollection', features: [{ type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [ring] } }] });
+      return route.fulfill({ status: 200, body, contentType: 'application/json', headers: cors });
+    }
     return route.fulfill({ status: 200, body: ortho, contentType: 'image/jpeg', headers: cors });
   });
 }
@@ -43,6 +51,19 @@ test('France : vol depuis l’adresse, sans destinations', async ({ page, contex
   // Vol bien au-delà d'une racine (131 km) : des carrés arrivent toujours.
   await page.evaluate(() => { window.__sim.glider.x += 200000; });
   await expect.poll(() => page.evaluate(() => window.__sim.visibleCount()), { timeout: 60_000 }).toBeGreaterThan(0);
+  expect(errors).toEqual([]);
+});
+
+test('France : bâtiments en volume près du planeur en vol bas, coupés par ?objets=0', async ({ page, context }) => {
+  await fakeIgn(context);
+  const errors = collectErrors(page);
+  const built = () => page.evaluate(() => [...window.__sim.tiles.ready.values()].filter((t) => t.objects?.count > 0).length);
+  await page.goto('/france/?lat=45&lon=6.3&cap=90&h=150&stride=16');
+  await expect(page.locator('#start')).toBeHidden({ timeout: 100_000 });
+  await expect.poll(built, { timeout: 60_000 }).toBeGreaterThan(0);
+  await page.goto('/france/?lat=45&lon=6.3&cap=90&h=150&stride=16&objets=0');
+  await expect(page.locator('#start')).toBeHidden({ timeout: 100_000 });
+  expect(await built()).toBe(0);
   expect(errors).toEqual([]);
 });
 

@@ -44,6 +44,21 @@ describe('cachingFetch (Cache API « ign-v1 »)', () => {
   const BIL_URL = 'https://data.geopf.fr/wms-r/wms?FORMAT=image%2Fx-bil%3Bbits%3D32&X=1';
   const bilResponse = () => new Response(new ArrayBuffer(8), { headers: { 'content-type': 'image/x-bil;bits=32' } });
 
+  test('emprises des bâtiments (WFS) gardées avec le relief, pas un XML d’erreur', async () => {
+    const caches = fakeCaches();
+    const url = 'https://data.geopf.fr/wfs/ows?SERVICE=WFS&TYPENAMES=BDTOPO_V3%3Abatiment&BBOX=1';
+    let body = new Response('{"features":[]}', { headers: { 'content-type': 'application/json' } });
+    const net = vi.fn(async () => body);
+    const f = cachingFetch(net, { caches });
+    await f(url);
+    await f(url);
+    expect(net).toHaveBeenCalledTimes(1);
+    expect(caches.open).toHaveBeenCalledWith('ign-v1');
+    body = new Response('<xml/>', { headers: { 'content-type': 'text/xml' } });
+    await f(`${url}2`);
+    expect(caches.store.has(`${url}2`)).toBe(false);
+  });
+
   test('met en cache une réponse de relief, puis la ressert sans réseau', async () => {
     const caches = fakeCaches();
     const net = vi.fn(async () => bilResponse());

@@ -7,7 +7,7 @@ const sharedIndex = new Map(); // finesse → tableau d'indices commun à tous l
 
 export function buildTileGeometry(tile, stride = 1) {
   const { x0, z0, size } = tile.bounds;
-  const h = tile.heights;
+  const h = tile.objects?.display ?? tile.heights; // sol nu sous les bâtiments en volume
   const m = (N - 1) / stride + 1; // sommets par côté
   const step = size / (m - 1);
   const ring = 4 * (m - 1);

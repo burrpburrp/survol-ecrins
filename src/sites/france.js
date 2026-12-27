@@ -17,6 +17,7 @@ export function franceSite(start) {
     labelsUrl: null,
     start: () => ({ x: 0, z: 0, y: null, heading: (start.cap * Math.PI) / 180, agl: start.h, allure: start.allure }),
     autoTakeoff: true,
+    objects: true,
     zone,
     onChangePlace: ({ lat, lon }) => { location.href = `./?depuis=${lat.toFixed(5)},${lon.toFixed(5)}`; },
   };

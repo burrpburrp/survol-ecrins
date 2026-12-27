@@ -1,8 +1,20 @@
 // Source cartes.gouv.fr (services data.geopf.fr) : relief LiDAR HD avec repli (RGE ALTI, SRTM), orthophoto.
 import { decodeBil, isMissing } from '../bil.js';
 import { getOrthoWmts } from './wmts.js';
+import { parseBuildings, buildBuildings } from '../../objects/buildings.js';
 
 const WMS = 'https://data.geopf.fr/wms-r/wms';
+const WFS = 'https://data.geopf.fr/wfs/ows';
+
+/** Emprises des bâtiments de la BD TOPO sur une bbox Lambert-93 (GeoJSON, au plus 5 000). */
+export function buildingsUrl(bbox) {
+  const p = new URLSearchParams({
+    SERVICE: 'WFS', VERSION: '2.0.0', REQUEST: 'GetFeature', TYPENAMES: 'BDTOPO_V3:batiment',
+    COUNT: '5000', OUTPUTFORMAT: 'application/json', SRSNAME: 'EPSG:2154', PROPERTYNAME: 'geometrie',
+    BBOX: `${bbox.join(',')},urn:ogc:def:crs:EPSG::2154`,
+  });
+  return `${WFS}?${p}`;
+}
 
 /** Chaîne de couches de relief, de la plus fine à la plus sûre. */
 export const ELEVATION_LAYERS = [
@@ -127,6 +139,33 @@ export class IgnSource {
     }
     this.#record('elevation', t0);
     return { heights, layers };
+  }
+
+  /**
+   * Bâtiments en volume d'un carré (sol nu sous les emprises, murs, toits du relief de surface),
+   * ou null si le relief LiDAR (surface et sol nu) ou la BD TOPO manquent : le carré reste alors tel quel.
+   */
+  async getObjects(bbox, n, signal) {
+    const [mns, mnt, json] = await Promise.all([
+      this.#tryLayer(ELEVATION_LAYERS[0].id, bbox, n, signal),
+      this.#tryLayer(ELEVATION_LAYERS[1].id, bbox, n, signal),
+      this.#tryJson(buildingsUrl(bbox), signal),
+    ]);
+    if (!mns || !mnt || !json || mns.some(isMissing)) return null;
+    const rings = parseBuildings(json, bbox, n);
+    const size = ((bbox[2] - bbox[0]) * (n - 1)) / n;
+    return buildBuildings({ mns, mnt, rings, n, size });
+  }
+
+  async #tryJson(url, signal) {
+    try {
+      const res = await this.fetch(url, { signal });
+      if (!res.ok) return null;
+      return await res.json();
+    } catch (e) {
+      if (isAbort(e) || signal?.aborted) throw e;
+      return null;
+    }
   }
 
   async getOrtho(bbox, px, signal) {

@@ -51,7 +51,7 @@ export function createPrefetcher({
       source ??= makeSource();
       initFrame(franceFrame(params.lat, params.lon));
       const queue = makeQueue();
-      run = { tiles: new TileManager({ source, queue }), queue, params: { ...params }, timer: null };
+      run = { tiles: new TileManager({ source, queue, objects: true }), queue, params: { ...params }, timer: null };
       tick();
     },
     /** Cap, hauteur ou sol connus après coup, pour le même point. */
