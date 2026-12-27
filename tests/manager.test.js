@@ -115,7 +115,7 @@ describe('TileManager', () => {
       expect(m.readyCount).toBeLessThanOrEqual(40);
     }
     expect(evicted.length).toBeGreaterThan(0);
-  });
+  }, 20_000); // 2,5 s seul, jusqu'à 5 s quand toute la suite tourne en parallèle
 });
 
 describe('tilePriority', () => {
