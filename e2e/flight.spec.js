@@ -35,7 +35,7 @@ test('vol de base avec relief simulé', async ({ page, context }) => {
   // Des carrés finissent par arriver.
   await expect.poll(() => page.evaluate(() => window.__sim.visibleCount()), { timeout: 20_000 }).toBeGreaterThan(0);
 
-  await page.getByLabel('Destination').selectOption({ label: `La Meije (${(3983).toLocaleString('fr-FR')} m)` });
+  await page.getByLabel('Destination', { exact: true }).selectOption({ label: `La Meije (${(3983).toLocaleString('fr-FR')} m)` });
   await page.getByRole('button', { name: 'Y aller' }).click();
   await expect(page.getByText('Pilote auto : La Meije')).toBeVisible();
 
@@ -115,7 +115,7 @@ test('phase 1 bis : noms des lieux (i), carte (m) et distance', async ({ page, c
   await expect.poll(() => page.evaluate(() => window.__sim.labelCount()), { timeout: 10_000 }).toBeGreaterThan(1000);
 
   // Distance à la destination choisie, en permanence.
-  await page.getByLabel('Destination').selectOption({ label: `La Meije (${(3983).toLocaleString('fr-FR')} m)` });
+  await page.getByLabel('Destination', { exact: true }).selectOption({ label: `La Meije (${(3983).toLocaleString('fr-FR')} m)` });
   await expect(page.locator('#hud-target')).toHaveText(/^La Meije : [\d\s ,]+ (k?m)$/);
 
   await page.keyboard.press('i');
@@ -166,5 +166,37 @@ test('pause, aide « ? », affichage immersif, plus de grosses flèches', async 
   await page.getByRole('button', { name: 'Afficher' }).click();
   await expect(page.locator('#hud')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Afficher' })).toBeHidden();
+  expect(errors).toEqual([]);
+});
+
+test('cadres réductibles : ▴ replie, ▾ rouvre, état gardé', async ({ page, context }) => {
+  await fakeIgn(context);
+  const errors = collectErrors(page);
+  await page.goto('/?stride=16');
+  await page.getByRole('button', { name: 'Décoller' }).click();
+
+  await page.getByRole('button', { name: 'Réduire le tableau de bord' }).click();
+  await page.getByRole('button', { name: 'Réduire le panneau destination et heure' }).click();
+  // Replié : l'altitude et la vitesse restent, le reste disparaît.
+  await expect(page.locator('#hud-alt')).toBeVisible();
+  await expect(page.locator('#hud-speed')).toBeVisible();
+  await expect(page.locator('#hud-heading')).toBeHidden();
+  await expect(page.getByLabel('Destination', { exact: true })).toBeHidden();
+  const small = await page.locator('#hud').boundingBox();
+  expect(small.height).toBeLessThan(100);
+
+  // La barre d'espace met toujours en pause (le bouton ne garde pas la main).
+  await page.keyboard.press(' ');
+  await expect(page.locator('#paused')).toBeVisible();
+  await page.keyboard.press(' ');
+
+  // Au retour sur la page, les cadres sont restés repliés.
+  await page.reload();
+  await page.getByRole('button', { name: 'Décoller' }).click();
+  await expect(page.locator('#hud-heading')).toBeHidden();
+  await page.getByRole('button', { name: 'Agrandir le tableau de bord' }).click();
+  await page.getByRole('button', { name: 'Agrandir le panneau destination et heure' }).click();
+  await expect(page.locator('#hud-heading')).toBeVisible();
+  await expect(page.getByLabel('Destination', { exact: true })).toBeVisible();
   expect(errors).toEqual([]);
 });
